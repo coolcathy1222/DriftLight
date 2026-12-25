@@ -1,0 +1,301 @@
+import * as T from 'three'
+
+// The front of the house faces local -Z, toward the wheel. Heights start at floor level.
+export function createCabin({scene,group,batch,paint,V,solid,shineMap,dropsGlass,common,env,forestMat,pinePlane}){
+ const root=group(scene,-24,1.46,39)
+ root.rotation.y=Math.atan2(root.position.x,root.position.z)
+ root.updateMatrixWorld()
+ const world=(x,y,z)=>V(x,y,z).applyMatrix4(root.matrixWorld)
+ const inverse=root.matrixWorld.clone().invert(),local=V()
+ const {PI:pi,cos,sin}=Math
+ let seed=345
+ const rand=()=> (seed=seed*16807%2147483647)/2147483647
+ const oak=0xa96340,honey=0xd99857,walnut=0x57312e,beam=0x754033,brass=0xd59950,
+  berry=0xac4842,ivory=0xffe3b4,green=0x448077,coal=0x322635
+ const plank=paint(512,128,(c,w,h)=>{
+  c.fillStyle='#fff4e9';c.fillRect(0,0,w,h)
+  for(let i=0;i<490;i++){
+   let x=rand()*w,y=rand()*h
+   c.beginPath();c.strokeStyle='rgba(88,37,28,'+rand()*.26+')'
+   c.moveTo(x,y);c.bezierCurveTo(x-39,y+5,x-72,y-4,x-128,y);c.stroke()
+  }
+  c.strokeStyle='#461e1766';c.lineWidth=4;c.strokeRect(0,0,w,h)
+ })
+ const wood=new T.MeshPhongMaterial({map:plank,shininess:9,specular:0x160a08})
+ const interior=new T.MeshPhongMaterial({shininess:12,specular:0x141017})
+ const lamps=new T.MeshBasicMaterial()
+ const b=batch(root),block=new T.BoxGeometry(),pot=new T.CylinderGeometry(1,.8,1,24)
+ const box=(c,x,y,z,w,h,d,m=wood)=>b.box(c,x,y,z,w,h,d,m)
+ const line=(c,a,e,r,m=interior)=>b.line(c,a,e,r,m)
+ const orb=(c,x,y,z,r,h=r,d=r,m=interior)=>b.orb(c,x,y,z,r,h,d,m)
+ function tilt(c,x,y,z,w,h,d,rx,ry,rz,m=wood){
+  b.add(block,c,x,y,z,w,h,d,new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz)),m)
+ }
+ function mesh(g,geo,mat,x,y,z){
+  const o=new T.Mesh(geo,mat);o.position.set(x,y,z);g.add(o);return o
+ }
+ function light(x,y,z,color,power,range){
+  const l=new T.PointLight(color,power,range,1.65);l.position.set(x,y,z);root.add(l);return l
+ }
+ const room=light(.18,2.73,1.5,0xffb159,10,7.7),fire=light(-2.98,.79,2.51,0xff781f,6,5.4)
+ const halo=new T.SpriteMaterial({map:shineMap,blending:T.AdditiveBlending,depthWrite:false,color:0xffab45})
+ function glow(x,y,z,w,m=halo){
+  const o=new T.Sprite(m);o.position.set(x,y,z);o.scale.set(w,w,1);root.add(o);return o
+ }
+ function lantern(x,y,z,r){
+  for(let s of [-1,1]){
+   box(walnut,x,y+s*r,z,r*1.68,r*.23,r*1.68)
+   for(let a of [-1,1])line(brass,[x+s*r*.66,y-r,z+a*r*.66],[x+s*r*.66,y+r,z+a*r*.66],r*.076)
+  }
+  box(0xffeb9f,x,y,z,r*1.2,r*1.84,r*1.2,lamps)
+  orb(brass,x,y+1.2*r,z,.27*r);glow(x,y,z,7*r)
+ }
+ function plant(x,y,z,r,flowers=false){
+  b.add(pot,flowers?ivory:0xbc6550,x,y+r*.57,z,r,1.13*r,r,null,interior)
+  line(0x673533,[x,y+1.1*r,z],[x,y+1.19*r,z],r)
+  for(let i=0;i<16;i++){
+   const a=i*2.4,l=(.4+rand())*r,px=x+cos(a)*l,pz=z+sin(a)*l,py=y+r*(2.3+rand()*1.48)-l*.54
+   line(0x517247,[x,y+1.09*r,z],[px,py,pz],r*.034)
+   orb([0x49724c,0x88a455,0x397554][i%3],px,py,pz,r*.28,r*.55,r*.26)
+   if(flowers&&i%2)orb([0xffbba4,0xffd985,0xfa7265][i%3],px,py+.53*r,pz,.27*r)
+  }
+ }
+ // Raised structure, open front porch, shingled gable and skylight.
+ box(walnut,0,-.22,1.62,9.63,.36,9.15)
+ for(let i=0;i<34;i++)box([oak,0xbc7351,0xc47b53][i%3],0,-.055,-2.8+i*.27,9.55,.105,.264)
+ for(let side of [-1,1]){
+  for(let z of [-2.66,0,3,5.9])box(beam,4.46*side,-.78,z,.26,1.7,.29)
+  for(let i=0;i<14;i++)tilt(i%2?0xb46d49:0xbf7852,side*4.5,.154+i*.307,3,6.2,.301,.22,0,pi/2,0)
+  for(let z of [-2.73,0,3,6])box(beam,side*4.36,2.12,z,.24,4.35,.25)
+  tilt(0x433842,side*2.49,5.78,1.68,6.13,.24,9.96,0,0,-side*.608,solid)
+  for(let i=0;i<16;i++)tilt(0x514456,side*2.49,5.88,-3.01+i*.622,6.12,.11,.6,0,0,-side*.608,solid)
+  for(let z of [-3.35,-.2,3,6.58])tilt(beam,side*2.49,5.72,z,6.26,.33,.3,0,0,-side*.608)
+  for(let z of [-3.51,-.32])tilt(honey,side*2.49,5.78,z,6.24,.11,.045,0,0,-side*.608)
+ }
+ for(let i=0;i<24;i++){
+  const y=.154+i*.307,w=Math.min(9,2*(7.44-y)/.7)
+  box(oak,0,y,6.05,w,.303,.25)
+  if(i<2||i>11)box(0xc87d51,0,y,0,w,.303,.25)
+  else for(let side of [-1,1])box(oak,4.07*side,y,0,.86,.303,.25)
+ }
+ for(let z of [-2.73,0,3,5.89])box(beam,0,4.14,z,9.36,.26,.26)
+ for(let x of [-3.66,-1.45,2.25,3.66])box(beam,x,2.03,0,.15,4.07,.34)
+ for(let y of [.64,3.66])box(honey,0,y,0,7.42,.126,.46)
+ for(let i=0;i<2;i++){
+  const disk=new T.CylinderGeometry(i?.85:.98,i?.85:.98,.4,40)
+  const o=mesh(root,disk,i?lamps:wood,0,5.38,-.04-i*.05);o.rotation.x=pi/2
+ }
+ box(beam,0,5.38,-.31,.083,1.8,.12);box(beam,0,5.38,-.31,1.8,.083,.12)
+ // Glazed sash moves sideways along its rail.
+ const pane=group(root)
+ const glass=dropsGlass.material.clone()
+ glass.side=T.DoubleSide;glass.fragmentShader=glass.fragmentShader.replace('86.,14.','39.,29.')
+ for(let [g,x,w] of [[root,-2.55,2.21],[pane,.4,3.7],[root,2.96,1.41]])
+  mesh(g,new T.PlaneGeometry(w,3),glass,x,2.15,g===pane?.126:0)
+ const rail=batch(pane)
+ for(let x of [-1.39,2.19])rail.box(honey,x,2.15,.16,.07,2.97,.075,wood)
+ rail.box(brass,-1.31,1.31,.234,.046,.245,.08,interior);rail.done()
+ for(let s of [-1,1])for(let i=0;i<8;i++){
+  const x=(3.56-i*.105)*s
+  orb(i%2?0x9b4143:0xbc5353,x,2.03,.32+.079*cos(i*3),.112,1.93,.132)
+  orb(brass,x,1.36,.36,.109,.08,.13)
+ }
+ // Draped strings, balcony and dock.
+ function garland(x1,x2,y,z,count){
+  let prev
+  for(let i=0;i<=count;i++){
+   const u=i/count,x=x1+u*(x2-x1),py=y-.49*sin(pi*u),p=[x,py,z]
+   if(prev)line(coal,prev,p,.011)
+   line(brass,p,[x,py-.094,z],.019);orb(0xffdb71,x,py-.125,z,.05,.066,.05,lamps)
+   if(i%2)glow(x,py-.125,z,.49)
+   prev=p
+  }
+ }
+ garland(-4.35,0,4.24,-2.92,10);garland(0,4.35,4.24,-2.92,10)
+ garland(-3.6,3.6,3.74,.4,19)
+ for(let s of [-1,1]){
+  for(let i=0;i<9;i++)box(oak,s*4.4,.44,-.34*i,.072,.87,.08)
+  box(beam,s*4.4,.91,-1.38,.18,.14,2.96)
+  const a=s<0?-4.35:3.48,e=s<0?1.52:4.35
+  box(beam,(a+e)/2,.93,-2.76,e-a,.12,.19)
+  for(let x=a;x<e;x+=.33)box(oak,x,.44,-2.76,.077,.89,.075)
+  const x=s<0?e:a
+  box(beam,x,.53,-2.76,.16,1.1,.16);lantern(x,1.27,-2.76,.16)
+ }
+ for(let i=0;i<55;i++)box(i%2?oak:0xbc7351,2.5,-.19,-3.08-i*.267,2.36,.15,.26,solid)
+ for(let x of [1.43,3.57]){
+  box(walnut,x,-.33,-10,.15,.29,14.67,solid)
+  let prev
+  for(let i=0;i<5;i++){
+   const z=-4.8-i*3.08
+   line(beam,[x,-1.7,z],[x,.54,z],.108,solid)
+   line(honey,[x,.44,z],[x,.55,z],.127,solid)
+   if(i%2===0)lantern(x,.728,z,.15)
+   if(i)for(let j=1;j<=12;j++){
+    const p=[x,.38-.27*sin(j*pi/12),z+3.08*(1-j/12)]
+    line(0xd5ab78,prev,p,.025,solid);prev=p
+   }
+   prev=[x,.38,z]
+  }
+ }
+ // Sofa, woven rug, reading table, stacked books and tea.
+ for(let x of [-1.86,1.89])for(let z of [3.91,4.73])box(walnut,x,.18,z,.1,.39,.1)
+ box(green,0,.36,4.34,4.1,.42,1.12,interior)
+ box(0x35605e,0,.91,4.85,4.16,1.16,.24,interior)
+ for(let s of [-1,1]){
+  orb(0x5f9489,s*.94,.56,4.26,1.12,.18,.56)
+  box(green,s*1.98,.68,4.32,.25,.66,1.16,interior)
+  tilt(s<0?berry:honey,s*1.48,1.02,4.46,.78,.79,.22,-.23,0,s*.22,interior)
+ }
+ const rug=paint(512,512,(c,w,h)=>{
+  c.fillStyle='#ac4843';c.fillRect(0,0,w,h)
+  for(let i=1;i<8;i++){
+   c.strokeStyle=i%3?'#f9cf88':'#283951';c.lineWidth=i%3?2:7;c.strokeRect(i*6,i*6,w-i*12,h-i*12)
+  }
+  for(let i=0;i<7;i++)for(let j=0;j<7;j++){
+   c.fillStyle=(i+j)%2?'#e99861':'#ffda95';c.save();c.translate(76+i*60,76+j*60);c.rotate(.785);c.fillRect(-14,-14,28,28);c.fillStyle='#762e38';c.fillRect(-8,-8,16,16);c.restore()
+  }
+ })
+ mesh(root,new T.PlaneGeometry(3.6,3.6),new T.MeshPhongMaterial({map:rug}),-1,.009,1.98).rotation.x=-pi/2
+ box(oak,.25,.674,.99,2.43,.124,.89)
+ for(let x of [-.82,1.33])for(let z of [.67,1.29])box(beam,x,.33,z,.11,.67,.11)
+ function books(x,y,z,n){
+  for(let i=0;i<n;i++){
+   const a=rand()*.36-.18
+   for(let j=-1;j<=1;j++)tilt(j?[green,berry,0x475273,honey][i%4]:ivory,x,y+.035+i*.079+j*.03,z,j?.39:.37,j?.012:.056,j?.27:.25,0,a,0,interior)
+  }
+ }
+ books(-.29,.74,.92,3);plant(-.73,.74,.72,.136,true)
+ lantern(1.18,.906,.86,.15)
+ const cupX=.48,cupZ=.827
+ line(ivory,[cupX,.74,cupZ],[cupX,.768,cupZ],.174)
+ b.add(pot,0xffc978,cupX,.876,cupZ,.113,.218,.113,null,interior)
+ line(0x4b211a,[cupX,.979,cupZ],[cupX,.986,cupZ],.105)
+ mesh(root,new T.TorusGeometry(.065,.016,8,26),new T.MeshPhongMaterial({color:0xffc978}),cupX+.114,.88,cupZ)
+ const shadow=new T.MeshBasicMaterial({map:shineMap,transparent:true,opacity:.88,color:0x2d0b12,depthWrite:false})
+ function shade(x,y,z,w,d){
+  mesh(root,new T.PlaneGeometry(w,d),shadow,x,y,z).rotation.x=-pi/2
+ }
+ shade(cupX,.739,cupZ,.78,.52);shade(-.29,.739,.92,.92,.69);shade(-.73,.739,.72,.52,.42);shade(1.18,.739,.86,.66,.61)
+ shade(-3.34,.224,2.5,.75,2.69);shade(-3.45,2.004,1.42,.61,.81)
+ for(let y of [.798,.941,.969])line(brass,[cupX,y,cupZ],[cupX,y+.008,cupZ],.099+(y-.798)*.11)
+ for(let i=0;i<12;i++){
+  const a=i*pi/6
+  orb(0xfff1bc,cupX+.106*cos(a),.876,cupZ+.106*sin(a),.009,.018,.009)
+ }
+ const steam=[]
+ for(let i=0;i<14;i++)steam.push(glow(0,0,0,.1,new T.SpriteMaterial({map:shineMap,transparent:true,depthWrite:false})))
+ // Fireplace on the west wall. The hearth has a recessed, dark firebox.
+ const stone=[0x936a57,0xb38a71,0x925e50,0xb47759,0x866257]
+ box(0x241723,-4.09,1.28,2.5,.64,2.64,2.41,interior)
+ box(0x63423c,-3.8,.11,2.5,1.52,.22,2.88,interior)
+ for(let j=0;j<18;j++){
+  const cols=j<6?2:j<7?5:3
+  for(let i=0;i<cols;i++){
+   const z=2.5+(i-(cols-1)/2)*(cols===2?1.98:.499)
+   box(stone[Math.floor(rand()*5)],j<7?-3.86:-4.03,.35+.236*j,z,(j<7?.95:.65)+rand()*.028,.232,.492,interior)
+  }
+ }
+ box(walnut,-3.79,1.87,2.5,1.22,.206,2.83);box(honey,-3.78,1.977,2.5,1.25,.047,2.9)
+ box(beam,-3.95,4.57,2.5,.84,3.4,1.22,solid);box(coal,-3.95,6.23,2.5,1.02,.19,1.47,solid)
+ for(let i=0;i<6;i++){
+  let x=-3.49+.13*cos(i),y=.31+.068*i
+  line(0x4a2821,[x-.15,y,1.86],[x+.14,y+.058,3.13],.092)
+  line(0x9e5634,[x+.14,y+.058,3.13],[x+.142,y+.058,3.143],.081)
+ }
+ for(let z=1.84;z<3.25;z+=.137)line(coal,[-3.26,.23,z],[-3.26,.55,z],.022)
+ line(coal,[-3.26,.52,1.77],[-3.26,.52,3.25],.029)
+ const flames=group(root)
+ for(let i=0;i<2;i++){
+  const material=new T.ShaderMaterial({
+   uniforms:{t:env.time,layer:{value:i}},transparent:true,depthWrite:false,side:T.DoubleSide,
+   vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+   fragmentShader:common+`varying vec2 v;uniform float t,layer;
+   void main(){
+    vec2 p=v*vec2(6.,3.);p.y-=t*2.45+layer*23.;
+    p.x+=v.y*(n(p*.78)-.5)*2.3;
+    float heat=fb(p)+.36*(1.-abs(v.x*2.-1.))-.89*v.y-.22;
+    float mask=smoothstep(.03,.14,heat)*smoothstep(.0,.12,min(v.x,1.-v.x))*smoothstep(.0,.1,v.y);
+    vec3 col=mix(vec3(1.,.22,.018),vec3(1.,.86,.29),smoothstep(.1,.46,heat));
+    gl_FragColor=vec4(col,mask*(1.-smoothstep(.87,1.,v.y)));
+   }`})
+  mesh(flames,new T.PlaneGeometry(1.56,1.22-i*.29),material,-3.55+.23*i,.939-.11*i,2.5).rotation.y=pi/2
+ }
+ const fireGlow=halo.clone();glow(-3.18,.79,2.5,3,fireGlow)
+ lantern(-3.42,2.21,1.42,.19);plant(-3.49,2,3.58,.168)
+ // Framed mountain print and bookshelves.
+ const art=paint(512,400,(c,w,h)=>{
+  const sky=c.createLinearGradient(0,0,0,h);sky.addColorStop(0,'#353f6d');sky.addColorStop(.68,'#f5ac85');sky.addColorStop(1,'#ffd491');c.fillStyle=sky;c.fillRect(0,0,w,h)
+  c.fillStyle='#fff7cc';c.beginPath();c.arc(310,146,46,0,2*pi);c.fill()
+  for(let i=0;i<60;i++)c.fillRect(rand()*w,rand()*170,2,2)
+  for(let i=0;i<4;i++){
+   c.fillStyle=['#c47c80','#954967','#48466a','#20324a'][i];c.beginPath();c.moveTo(0,h)
+   for(let x=0;x<w+2;x++)c.lineTo(x,188+48*i+sin(x*.018+i*3)*36+cos(x*.029)*16+rand()*(3+i*i))
+   c.lineTo(w,h);c.fill()
+  }
+ })
+ box(brass,-3.59,2.79,2.5,.11,1.39,1.77,interior)
+ mesh(root,new T.PlaneGeometry(1.61,1.23),new T.MeshBasicMaterial({map:art}),-3.52,2.79,2.5).rotation.y=pi/2
+ for(let i=0;i<6;i++){
+  const y=.26+i*.55
+  box(beam,-4.08,y,4.87,.61,.088,1.85)
+  for(let j=0;j<17;j++){
+   const h=.23+rand()*.22,z=4.13+.093*j
+   box([green,berry,0xd69658,0x6c5272,0xe4b878][Math.floor(rand()*5)],-4.02,y+.04+h/2,z,.39,h,.085,interior)
+   box(brass,-3.821,y+.107,z,.01,.017,.072,interior)
+  }
+ }
+ for(let z of [3.96,5.78])box(beam,-4.08,1.69,z,.59,3.36,.102)
+ plant(-3.79,.03,.88,.28);plant(3.86,0,-2.1,.4,true)
+ box(brass,.35,2.57,5.78,2.52,1.96,.14)
+ mesh(root,new T.PlaneGeometry(2.35,1.82),new T.MeshBasicMaterial({map:art}),.35,2.57,5.69).rotation.y=pi
+ for(let x of [1.65,2.45,3.25]){box(oak,x,.89,5.28,.8,1.75,.91);orb(brass,x,.97,4.79,.058)}
+ plant(2.93,1.78,5.31,.247);books(1.88,1.78,5.16,4)
+ // Forested headland, scattered shoreline rocks and wildflowers.
+ orb(0x536f4d,0,-1.33,6.77,17.3,1.22,9.7,solid)
+ for(let i=0;i<145;i++){
+  const a=rand()*2*pi,x=16.33*cos(a),z=6.77+9.4*sin(a),r=.42+rand()*.76
+  orb(i%2?0x695567:0x786c72,x,-1.32,z,r,.62*r,.68*r,solid)
+ }
+ for(let i=0;i<126;i++){
+  const x=(i%2?1:-1)*(7.17+rand()*6),z=1+rand()*9,h=2+rand()*9
+  for(let a of [-.36,.62])b.add(pinePlane,0xbad0cd,x,-1.21,z,h*.52,h,1,new T.Quaternion().setFromAxisAngle(V(0,1,0),a),forestMat)
+ }
+ for(let i=0;i<240;i++){
+  const x=(i%2?1:-1)*(4.8+rand()*6),z=.21+rand()*3,y=-.42-x*x*.004+rand()*.37
+  orb(i%3?0x759457:0x567f53,x,y-.32,z,.41,.43,.42,solid)
+  orb([0xffb159,0xffaca0,0xfff6bc][i%3],x,y+.11,z,.085,.079,.085,solid)
+ }
+ b.done()
+ const state={open:false,fire:true,lamps:true}
+ function frame(camera,target,angle){
+  const narrow=camera.aspect<.94
+  const [eye,look,fov]=[
+   [[.18,1.42,2.41],[narrow?.25:.46,narrow?1.24:1.48,-3],narrow?79:59],
+   [[-.66,1.41,3.32],[-3.6,1.45,narrow?2.45:2.18],narrow?93:68],
+   [[-3.31,1.56,-2.18],[narrow?-2.28:1.1,3.36,-15],narrow?70:49],
+   [[2.12,1.41,-16.25],[.19,2.43,0],narrow?81:52]
+  ][angle-3]
+  camera.position.copy(world(...eye));target.copy(world(...look));camera.fov=fov
+ }
+ function sheltered(x,y,z){
+  const p=local.set(x,y,z).applyMatrix4(inverse)
+  return p.y<4.4&&Math.abs(p.x)<4.91&&p.z>-3.28&&p.z<6.6
+ }
+ function update(t,dt,wet){
+  glass.uniforms.t.value=t;glass.uniforms.wet.value=wet
+  pane.position.x+=((state.open?2.18:0)-pane.position.x)*(1-Math.exp(-dt*5))
+  const flicker=1+.083*sin(17*t)+.055*cos(12*t)+.12*sin(t*8)
+  flames.visible=state.fire
+  fire.intensity=state.fire?6.45*flicker:0;fireGlow.opacity=state.fire?.78*flicker:0
+  room.intensity=state.lamps?7+env.night.value*7:0
+  halo.opacity=state.lamps?.88:0
+  lamps.color.set(state.lamps?0xffda94:0x534343)
+  steam.forEach((s,i)=>{
+   const f=(t*.55+i/steam.length)%1
+   s.position.set(cupX+sin(t*2+f*4)*.052*f,1+f*.43,cupZ)
+   s.scale.setScalar(.082+.122*f);s.material.opacity=.43*sin(f*pi)
+  })
+ }
+ return {root,state,frame,sheltered,update,world}
+}

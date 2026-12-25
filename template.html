@@ -1,0 +1,107 @@
+<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>栖光漫游 Driftlight</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#182243;color:#fff9ed;font:14px system-ui,"PingFang SC","Microsoft Yahei",sans-serif;user-select:none}canvas{width:100%;height:100%;position:absolute;inset:0;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}#hud{position:fixed;inset:0;pointer-events:none;background:linear-gradient(#10152a52,transparent 21%,transparent 76%,#0f172a69);transition:opacity .3s}#hud.hide{opacity:0}#hud.hide *{pointer-events:none}
+header,footer,.row,button,.logo,.panel{display:flex;align-items:center}header,footer{position:absolute;left:0;right:0;justify-content:space-between;padding:clamp(14px,3vw,38px)}header{top:0}footer{bottom:0;justify-content:center;gap:14px}button,input{pointer-events:auto;cursor:pointer}button{font:inherit;font-weight:500;justify-content:center;background:transparent;color:inherit;gap:8px;border:0;border-radius:13px;padding:0 14px;height:42px;transition:background .2s;white-space:nowrap}button:hover{background:#ffffff26}.on,button.on:hover{background:#fff0d2;color:#362f44}.glass{background:#101b37ad;backdrop-filter:blur(22px);border:1px solid #fffbef4d;box-shadow:0 6px 24px #10112626;border-radius:19px;pointer-events:auto}.panel{padding:6px;gap:3px}.logo{gap:12px;text-shadow:0 1px 6px #31334466}.logo b{font:600 23px Georgia;letter-spacing:4px}.logo small{display:block;font-size:12px;letter-spacing:3px;margin-top:3px}.logo svg{width:46px;height:46px}svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.row{gap:10px}.icon{width:44px;padding:0}.rail{padding-right:15px}.rail b{font:500 19px system-ui;font-variant-numeric:tabular-nums;min-width:52px}.rail button{padding:0;width:38px}.rail input{width:clamp(140px,18vw,340px);appearance:none;height:6px;border-radius:5px;background:linear-gradient(90deg,#838dcc,#ffc496,#fff5bf,#ffab81,#838dcc);margin:0 8px}.rail input::-webkit-slider-thumb{appearance:none;border:2px solid white;background:#ffc688;border-radius:50%;width:16px;height:16px;box-shadow:0 0 0 4px #ffdea642}#weather{position:absolute;right:clamp(14px,3vw,38px);top:clamp(80px,8vw,108px);padding:8px;display:grid;grid-template-columns:1fr 1fr;gap:3px}#weather[hidden]{display:none}#weather button:last-child{grid-column:span 2}.hint{position:absolute;bottom:calc(clamp(14px,3vw,38px) + 70px);width:100%;text-align:center;font-size:12px;letter-spacing:2px;text-shadow:0 1px 5px #192730;animation:disappear .8s 6s both}@keyframes disappear{to{opacity:0}}
+@media(max-width:815px){footer{flex-direction:column;gap:7px}button{font-size:13px;gap:6px;padding:0 11px;height:38px}.panel{padding:4px}.rail input{width:32vw}.rail{padding-right:10px}.hint{bottom:136px}.logo b{font-size:18px}.logo small{font-size:10px}.logo svg{width:35px}.logo{gap:6px}.row{gap:5px}.icon{width:38px}.glass{border-radius:15px}}
+@media(max-width:420px){.logo svg{display:none}.rail input{width:30vw}.rail button{width:30px}.rail b{font-size:16px;min-width:44px}#show{padding:0 8px}}
+@media(max-height:520px){header,footer{padding:10px}footer{flex-direction:row}.hint{display:none}#weather{top:62px}#angles svg{display:none}}
+
+[hidden]{display:none!important}
+body{overflow:hidden}
+#hud{background:linear-gradient(#231f4777,transparent 17%,transparent 79%,#1520446e)}
+.logo{text-shadow:0 2px 9px #22133288}
+.logo b{font:600 22px Georgia;letter-spacing:4px}
+.glass{background:linear-gradient(130deg,#172743ce,#242139bd);border-color:#ffefe34d;box-shadow:0 4px 18px #1013292e,inset 0 1px 0 #ffeed90f}
+header{padding:max(env(safe-area-inset-top),clamp(14px,2vw,30px)) max(env(safe-area-inset-right),clamp(14px,2vw,30px))}
+footer{padding-bottom:max(env(safe-area-inset-bottom),clamp(14px,1.9vw,30px))}
+.row .icon{border-radius:50%}
+#show{border-radius:26px}
+.rail input{height:38px;background:linear-gradient(90deg,#838dcc,#ffc496,#fff5bf,#ffab81,#838dcc) center/100% 5px no-repeat;touch-action:none}
+.rail input::-webkit-slider-thumb{width:17px;height:17px}
+.rail input::-moz-range-thumb{border:2px solid white;background:#ffc688;border-radius:50%;width:14px;height:14px}
+.rail button{min-width:34px}
+.rail b{font-size:17px;letter-spacing:.02em}
+#hud.hide{visibility:hidden;transition:opacity .42s,visibility 0s .42s}
+#weather,#prefs{top:clamp(78px,7.9vw,98px);right:max(env(safe-area-inset-right),clamp(14px,2vw,30px));max-height:calc(100dvh - 90px);overflow:auto;overscroll-behavior:contain;z-index:8}
+#prefs{position:absolute;padding:16px;width:min(280px,94vw);background:#19243be8}
+#prefs h3{font-size:13px;font-weight:500;margin:0 0 7px;color:#f4e4d1;letter-spacing:.13em}
+#prefs .options{display:flex;gap:2px;padding:3px;border-radius:14px;background:#050d243d;margin-bottom:13px}
+.options button{flex:1;min-width:0;padding:0 6px;font-size:14px;height:35px;border-radius:12px}
+#prefs label{display:flex;align-items:center;justify-content:space-between;margin:10px 2px}
+#idle{accent-color:#fabd79;width:18px;height:18px}
+#prefs .last{background:none;margin:0;padding:6px 0 0;border-radius:0;border-top:1px solid #fff3}
+#prefs .last button{color:#ffe1aa}
+#weather{background:#19243be8}
+#weather button{min-height:40px}
+.hint{bottom:clamp(88px,8vw,116px)}
+@media(max-width:940px){.rail input{width:17vw}.panel{gap:1px}.rail{padding-right:8px}footer{gap:7px}}
+@media(max-width:815px) and (min-height:521px){.rail input{width:min(32vw,244px)}.hint{bottom:145px}}
+@media(max-width:480px){.logo svg{display:none}.logo b{font-size:17px}.logo small{letter-spacing:1px}.icon{width:36px;height:36px}.row{gap:4px}#show{height:36px;padding:0 10px}#show svg{width:18px}.rail input{width:calc(100vw - 251px);margin:0 4px}.rail b{font-size:15px}.rail button{min-width:30px}#angles button{min-width:86px}.rail{padding-left:8px}header{padding-left:11px;padding-right:11px}}
+@media(max-width:380px){#clean{display:none}.rail input{width:calc(100vw - 222px)}.rail #dawn{display:none}.rail button{min-width:28px}#show{padding:0 7px}}
+@media(max-height:520px){header{padding:9px max(12px,env(safe-area-inset-right))}footer{padding:7px max(10px,env(safe-area-inset-right))}.rail input{width:clamp(76px,21vw,216px)}#prefs,#weather{top:56px;max-height:calc(100dvh - 62px)}#prefs{padding:10px}.rail button{min-width:29px}.rail b{font-size:15px}#angles svg{display:none}#angles button{padding:0 9px}.rail input{margin:0 3px}.panel{padding:3px}.logo svg{width:28px}.logo b{font-size:17px}.row button{height:36px}.row .icon{width:36px}.rail button,#angles button{height:34px}.rail input{height:34px}}
+@media(max-height:520px) and (max-width:710px){.rail input{width:calc(100vw - 490px)}.rail button{width:30px}.rail #dawn{display:none}}
+@media(max-height:520px) and (max-width:540px){footer{flex-direction:column}.rail input{width:36vw}}
+
+#speaker[aria-pressed=true]{background:#ffe8bc;color:#372545}
+#soundControls label{margin:0 2px}#soundControls label span{font-size:12px;color:#ffdea9}
+#volume{width:100%;height:31px;accent-color:#ffcb86;margin:2px 0 10px;cursor:pointer}
+#sources{font-size:12px;line-height:1.7;color:#dfdfe9;padding:6px 3px 0;border-top:1px solid #ffffff20}
+#sources summary{cursor:pointer}#sources a{color:#ffdfae}#sources p{margin:.6em 0}
+@media(max-width:500px){#clean{display:none}.row{gap:4px}.logo svg{display:none}}
+@media(max-width:370px){#show svg{display:none}.row .icon{width:32px;height:32px}.row button{font-size:12px}.logo b{font-size:15px}#show{padding:0 6px}}
+#places{padding:6px 13px;gap:10px;height:auto;text-align:left;border-radius:16px}
+#places b{font-size:17px}#place{letter-spacing:2px;margin:2px 0 0;font-size:12px}
+#places svg{width:18px;height:18px;display:block}
+#places[aria-expanded=true] svg{transform:rotate(180deg)}
+#scenes{position:absolute;top:calc(100% - 6px);display:flex;padding:8px;gap:7px;z-index:9;background:#16223def}
+#scenes button{width:132px;height:98px;align-items:flex-end;padding:10px;font-size:14px;background-size:cover;background-position:center;text-shadow:0 2px 5px #101020;border:2px solid transparent}
+#scenes button[aria-pressed=true],#scenes button:hover{border-color:#ffe2a8}
+#scenes svg{display:none}
+#actions{position:absolute;bottom:100px;left:50%;transform:translateX(-50%);padding:3px}
+#actions button{height:34px;font-size:13px}
+#actions svg{width:17px;height:17px;color:#ffda91}
+@media(max-width:940px){#angles button{min-width:0;padding:0 10px}}
+@media(max-width:815px) and (min-height:521px){#actions{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 108px)}}
+@media(max-width:520px){#places{padding:5px 8px;gap:3px}#places b{font-size:14px}#place{font-size:10px;letter-spacing:1px}#places svg{width:15px}#angles button{padding:0 9px}#actions button{padding:0 10px}}
+@media(max-width:380px){#angles button{padding:0 7px;gap:3px}#places{padding:4px 5px}#place{letter-spacing:0}#angles svg{width:17px}}
+@media(max-height:520px){#actions{bottom:58px}#places{padding:4px 9px}#places b{font-size:13px}#place{font-size:10px}#angles button{padding:0 7px}}
+@media(max-height:520px) and (max-width:540px){#actions{bottom:102px}}
+@media(max-width:413px){#show svg{display:none}#show{padding:0 7px;font-size:12px}}
+@media(max-width:340px){header{padding-left:6px;padding-right:6px}#places b{letter-spacing:2px}#places{gap:0}.row{gap:3px}#show{padding:0 4px}.row .icon{width:31px}}
+#places b{letter-spacing:.13em;font-size:16px}
+#scenes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:min(430px,calc(100vw - 28px));padding:11px}
+#scenes strong{grid-column:1/-1;letter-spacing:.12em;font-weight:500;padding:2px 3px 4px;color:#ffe7bf}
+#scenes strong span{margin-left:6px;letter-spacing:.17em;font:13px Georgia;letter-spacing:.15em}
+#scenes button{width:100%;padding:10px 2px;background-repeat:no-repeat}
+#scenes button:hover{filter:brightness(1.16)}
+#actions button[aria-pressed=true]:is(:nth-child(4),:nth-child(5)){background:#ffe7b927;color:#ffe3ad}
+@media(max-width:520px){#places b{font-size:13px;letter-spacing:.08em}#scenes button{height:84px;font-size:12px}}
+@media(max-width:340px){#places b{font-size:12px}}
+@media(min-width:816px),(max-height:520px) and (min-width:541px){
+ #actions.alpine{bottom:auto;top:50%;left:auto;right:max(12px,2vw);transform:translateY(-50%);flex-direction:column;align-items:stretch}
+ #actions.alpine button{justify-content:flex-start;padding:0 10px;min-height:38px}
+}
+@media(max-height:520px) and (min-width:541px){
+ #actions.alpine button{font-size:11px;padding:0 6px;min-height:32px;gap:3px}
+}
+</style>
+<canvas id="view"></canvas>
+<div id="hud"><header><button class="logo glass" id="places" title="切换场景" aria-expanded="false" aria-controls="scenes"><span><b>栖光漫游</b><small id="place">星湾摩天轮</small></span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+<div id="scenes" class="glass" hidden><strong>栖光漫游 <span>DRIFTLIGHT</span></strong></div>
+<div class="row"><button class="glass" id="show"></button><button class="glass icon" id="speaker" aria-label="开启环境音"></button><button class="icon glass" title="放烟花" aria-label="放烟花" id="boom"></button><button class="icon glass" title="保存照片" aria-label="保存照片" id="photo"></button><button class="icon glass" title="隐藏界面，轻点恢复" aria-label="隐藏界面" id="clean"></button><button id="settings" class="glass icon" title="观景设置" aria-label="观景设置"></button></div></header>
+<div class="glass" id="weather" hidden></div><section id="prefs" class="glass" hidden>
+<div id="soundControls"><label for="volume">环境音量 <span><span id="soundStatus" aria-live="polite"></span> · <span id="volValue"></span></span></label>
+<input type="range" id="volume" min="0" max="100" step="1" value="70" aria-label="环境音量"></div>
+<h3>画质</h3><div id="quality" class="options"></div>
+<div id="rideSettings"><h3>摩天轮转速</h3><div id="rideRate" class="options"></div></div>
+<label>自动隐藏界面<input type="checkbox" id="idle" checked></label>
+<div class="options last"><button id="reset">重置视角</button><button id="full">进入全屏</button></div>
+<details id="sources"><summary>录音来源与许可</summary>
+<p>以下录音取自 <a href="https://github.com/rafaelmardojai/blanket/blob/88127f234de8471d5593dc482e2f2fddf1981045/SOUNDS_LICENSING.md" target="_blank" rel="noopener">Blanket</a>，游戏中已截取、均衡音量、交叉淡化、转码并动态混音。</p>
+<p><a href="https://freesound.org/people/alex36917/sounds/524605/" target="_blank" rel="noopener">rain ambience</a> · alex36917，Porrumentzio 编辑，<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></p>
+<p><a href="https://freesound.org/people/Falcet/sounds/439365/" target="_blank" rel="noopener">Boat</a> · Falcet 和 <a href="https://freesound.org/people/felix.blume/sounds/217506/" target="_blank" rel="noopener">Wind</a> · felix.blume，Porrumentzio 编辑，CC0</p>
+<p><a href="https://soundbible.com/2083-Crickets-Chirping-At-Night.html" target="_blank" rel="noopener">Crickets Chirping At Night</a> · Lisa Redfern，公有领域</p>
+<p><a href="https://soundbible.com/1543-Fireplace.html" target="_blank" rel="noopener">Fireplace</a> · ezwa，公有领域</p>
+</details></section><div id="actions" class="glass panel" hidden></div><div id="hint" class="hint">左上角切换场景 · 拖动环顾 · 双击复位</div>
+<footer><div id="angles" class="glass panel"></div><div class="glass panel rail"><button id="run"></button><b id="clock"></b><button id="dawn" title="日出"></button><input aria-label="时间" type="range" id="time" min="0" max="1439" value="1047"><button id="evening" title="晚霞" aria-label="晚霞"></button><button id="moon" title="星夜"></button><button id="speed" title="流速，1 倍时 12 分钟过一天">1×</button></div></footer></div>
+<script>/*bundle*/</script></html>
