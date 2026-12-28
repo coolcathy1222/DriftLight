@@ -1,3 +1,4 @@
+import {random, timber, spruce, bouquet} from './detail.js'
 import {createSea} from './sea.js'
 import seaCover from './covers/sea.jpg'
 import {createSummit} from './summit.js'
@@ -388,19 +389,21 @@ const cabinSet=group(scene)
 {
  const {line,orb,light,add,done}=batch(cabinSet)
  const makeRing=(r,h,c)=>add(trim,c,0,h,0,r,r,r,horizontal)
- const colors=[0xff9d9f,0x9debdc,0xffdb85,0xcbadea]
+ const colors=[0xff939c,0x87e6d4,0xffdf87,0xd4acff]
+ const enamel=new T.MeshPhongMaterial({specular:0xfab090,shininess:39,emissive:0x321520})
  for(let i=0;i<16;i++){
  const col=colors[i%4]
  pods.push(new T.Object3D())
- add(podShell,col,0,0,0,1,1,1)
- add(dome,col,0,0,0,1,1,1)
+ add(podShell,col,0,0,0,1,1,1,null,enamel)
+ add(dome,col,0,0,0,1,1,1,null,enamel)
  makeRing(.79,-.34,gold);makeRing(.76,-1.28,gold);makeRing(.54,-1.86,brass)
  orb(col,0,-1.88,0,.56,.082,.56)
- orb(0xffffff,0,-.84,0,.766,.99,.766,opal)
+ orb(0xffffff,0,-.83,0,.756,.734,.756,opal)
  line(brass,[0,0,0],[0,-.21,0],.108)
  for(let k=0;k<8;k++){
  let a=(k+.5)*ta/8,x=sin(a),z=cos(a)
  let p=(h,r)=>[x*r,h,z*r]
+ line(gold,p(-.127,.24),p(-.329,.777),.016)
  line(ivory,p(-1.29,.744),p(-.95,.79),.037)
  line(ivory,p(-.95,.79),p(-.51,.718),.037)
  line(ivory,p(-.51,.718),p(-.35,.59),.037)
@@ -437,32 +440,38 @@ function movePods(){
 const approach=group(scene), landscapeSeed=seed
 {
  const {line,orb,box,add,light,done}=batch(approach)
- const timber=paint(768,256,(c,w,h)=>{
-  c.fillStyle='#fcf7ea';c.fillRect(0,0,w,h)
-  for(let i=0;i<850;i++){
-   c.fillStyle=i%2?'#8b5f5527':'#fffefa6d'
-   c.fillRect(rand()*w,rand()*h,8+rand()*210,1+rand()*3.2)
+ const boards=woodFinish.clone();boards.map=timber(paint);boards.onBeforeCompile=woodFinish.onBeforeCompile
+ const pole=boards.clone();pole.map=boards.map.clone();pole.map.center.set(.5,.5);pole.map.rotation=pi/2;pole.onBeforeCompile=boards.onBeforeCompile
+ const patina=new T.MeshPhongMaterial({shininess:44,specular:0xffc78d})
+ const ring=new T.TorusGeometry(.12,.016,6,16)
+ const {bloom,sprig}=bouquet({add,orb})
+ const reflections=new T.Mesh(new T.PlaneGeometry(4.24,32),new T.MeshBasicMaterial({transparent:true,depthWrite:false,map:paint(128,1024,(c,w,h)=>{
+  for(let i=0;i<11;i++)for(let x of [0,w]){
+   let y=i*h/10
+   if(i%2){
+    const a=c.createRadialGradient(x,y,0,x,y,59)
+    a.addColorStop(0,'#ffc65dab');a.addColorStop(1,'#fec37300')
+    c.fillStyle=a;c.fillRect(0,y-60,w,120)
+   }
+   const b=c.createRadialGradient(x,y,0,x,y,29)
+   b.addColorStop(0,'#271227e6');b.addColorStop(1,'#4f243400')
+   c.fillStyle=b;c.fillRect(0,y-30,w,60)
   }
-  const side=c.createLinearGradient(0,0,w,0)
-  side.addColorStop(0,'#5e393842');side.addColorStop(.3,'#eacc8106')
-  side.addColorStop(.7,'#eacc8106');side.addColorStop(1,'#5e393842')
-  c.fillStyle=side;c.fillRect(0,0,w,h)
- })
- timber.anisotropy=4
- const boards=woodFinish.clone();boards.map=timber;boards.onBeforeCompile=woodFinish.onBeforeCompile
+ })}))
+ reflections.rotation.x=-pi/2;reflections.position.set(0,.507,24.86);approach.add(reflections)
  const planks=[0xc88b65,0xca8966,0xd9a379,0xd49872,0xdca47c,0xd29972]
  const z0=8.86
  box(0x583c40,0,.318,24.86,4.23,.19,32)
  for(let i=0;i<100;i++){
   const z=z0+.16+i*.32
-  box(planks[(i*7+Math.floor(i/4))%6],0,.451,z,4.3,.102,.309,boards)
+  box(planks[(i*7+Math.floor(i/4))%6],0,.451,z,4.3,.102,.312,boards)
   for(const side of [-1,1])box(iron,side*1.87,.504,z,.038,.008,.038)
  }
  for(const side of [-1,1]){
   const x=side*2.075
   for(let i=0;i<=10;i++){
    const z=z0+3.2*i
-   box(wood,x,.785,z,.205,1.63,.205)
+   box(wood,x,.785,z,.205,1.63,.205,pole)
    box(brass,x,1.51,z,.227,.068,.227)
    box(iron,x,1.62,z,.25,.06,.25)
    if(i%2===1){
@@ -471,8 +480,20 @@ const approach=group(scene), landscapeSeed=seed
     add(cone,iron,x,2.097,z,.222,.201,.222)
     orb(gold,x,2.209,z,.037);light(x,1.832,z,.105)
    }else orb(gold,x,1.721,z,.076)
+   for(let y of [.62,1.29,1.46])box(brass,x,y,z,.222,.035,.222,patina)
+   if(i%2)add(ring,gold,x,1.67,z,1.29,1.29,1.29,horizontal,patina)
    if(i===10)continue
-   box(wood,x,1.384,z+1.6,.137,.099,3.2)
+   if(i%2===0){
+    const X=x+.126*side
+    box(wood,X,1.275,z+1.6,.34,.22,1.87,pole)
+    for(let y of [1.19,1.375])box(gold,X,y,z+1.6,.365,.025,1.92)
+    for(let j=0;j<24;j++){
+     let Z=z+.78+j*.072,Y=1.44+.086*cos(3.8*j)
+     sprig(j%2?0x487b55:0x8cac55,X,1.35,Z,.17,.29,j*2.4,.95)
+     if(j%2)bloom([0xff8c9e,0xffcf79,0xfff4da][j%3],X,Y+.096,Z,.104,j*2.4,1.07,5)
+    }
+   }
+   box(wood,x,1.384,z+1.6,.137,.099,3.2,pole)
    box(gold,x,1.427,z+1.6,.138,.018,3.2)
    const sag=u=>[x-.03*side,1.25-.89*u*(1-u),z+3.2*u]
    for(let k=0;k<10;k++){
@@ -573,28 +594,27 @@ sign.position.set(0,4.43,4.21);base.add(sign)
 }
 
 // Spruce branches are painted once and placed as upright camera-facing cards.
-const forestMat=new T.MeshBasicMaterial({side:T.DoubleSide,alphaTest:.43,vertexColors:false,map:paint(384,768,(c,w,h)=>{
- const r=(a,b)=>a+rand()*(b-a)
- c.fillStyle='#7f5951';c.fillRect(180,62,24,706)
- for(let j=0;j<18;j++){
- let t=j/18,y=646-604*t,width=175*(1-t*.83)
- for(let s of [-1,1]){
- let x=192+s*width*r(.76,1.07),high=y+r(26,68)
- c.fillStyle=['#305065','#416477','#497380'][j%3]
- c.beginPath();c.moveTo(192,y-95);c.lineTo(x,high)
- c.quadraticCurveTo(192+s*width*.6,high+6,192,y+23);c.closePath();c.fill()
- for(let i=0;i<20;i++){
- let a=i/20,xx=192+(x-192)*a,yy=y-63+(high-y+62)*a
- c.fillStyle=i%4===0?'#86ada3':s===1?'#547e81':'#669791'
- c.beginPath();c.moveTo(xx,yy-18);c.lineTo(xx+s*r(8,24),yy+r(8,32));c.lineTo(xx-s*7,yy+12);c.fill()
- }
- }
- }
- c.fillStyle='#689185';c.beginPath();c.moveTo(192,0);c.lineTo(236,109);c.lineTo(152,115);c.fill()
-})})
+const forestMat=new T.MeshBasicMaterial({side:T.DoubleSide,alphaTest:.43,vertexColors:false,map:paint(512,1024,spruce)})
 const woodland=[],treeDummy=new T.Object3D(),pinePlane=new T.PlaneGeometry(1,1)
 pinePlane.translate(0,.5,0)
 const lowRock=new T.IcosahedronGeometry(1,0)
+// Crossed tree crowns replace overlapping solid ellipsoids on the far islands.
+const crownMap=paint(320,320,(c,w,h)=>{
+ const rnd=random(642)
+ for(let i=0;i<48;i++){
+  const r=93*Math.sqrt(rnd()),x=160+cos(i*2.4)*r,y=167+sin(i*2.4)*r
+  const light=.64+.27*rnd()-.27*y/h
+  for(let k=0;k<96;k++){
+   let a=k*2.4,l=52*rnd(),u=x+l*cos(a),v=y+l*sin(a)
+   let b=clamp(light+.17*rnd()-.22*sin(a))
+   c.fillStyle='hsl(40,16%,'+b*100+'%)'
+   c.beginPath();c.arc(u,v,3+11*rnd(),0,ta);c.fill()
+  }
+ }
+})
+const crown=new T.MeshLambertMaterial({map:crownMap,side:T.DoubleSide,alphaTest:.39})
+const crowns=new T.PlaneGeometry()
+
 {
  const {box,line,orb,light,add,done}=batch(base)
  for(let [x,z,r] of [[-42,4,20],[31,-21,20],[-8,-55,24],[58,27,26],[-34,63,18],[7,77,19]]){
@@ -604,17 +624,16 @@ const lowRock=new T.IcosahedronGeometry(1,0)
  let a=m*ta/78,w=.33+rand()*.97
  let px=x+cos(a)*r*.929,pz=z+sin(a)*r*.55
  add(lowRock,[0x79647c,0x877885,0x938686][m%3],px,.08,pz,w,w*rand()*.64,w*.85)
- if(m%2===0)add(lowRock,[0x8baf6b,0xe894a2,0xa4c484,0x699d80][m/2%4],x+cos(a)*r*.81,.98,z+sin(a)*r*.46,w*1.7,w*.84,w)
+ if(m%2===0)for(let k=0;k<2;k++)add(crowns,[0x8baf6b,0xff9fa9,0xa4c484,0x699d80][m/2%4],x+cos(a)*r*.81,1.05,z+sin(a)*r*.46,w*3.6,w*2.33,1,new T.Quaternion().setFromAxisAngle(V(0,1,0),m+k*pi/2),crown)
  }
  for(let j=0;j<116;j++){
  let a=rand()*ta,d=Math.sqrt(rand())*.908,X=x+r*cos(a)*d,Z=z+r*.56*sin(a)*d,h=1.75+rand()**1.8*7.02,Y=1.65-d*d*1.3
  if(x===31&&X<28&&Z>-22)continue
  if(j%7===0){h*=.79;
  line(wood,[X,Y-.8,Z],[X,Y+h*.6,Z],h*.027)
- for(let i=0;i<15;i++){
- let r=.19-i*.005
- let cf=C([0xfaba99,0xe899af,0xb288ad,0xa6b675,0x78a87d][j%5]).multiplyScalar(.46+i*.055)
- add(lowRock,cf,X+cos(i*2.5)*h*r,Y+h*(.415+i*.032),Z+sin(i*2.5)*h*r,h*r,h*r*1.34,h*r)
+ for(let k=0;k<3;k++){
+ let cf=C([0xffb68b,0xff9fae,0xc896bb,0xbec975,0x83c081][j%5])
+ add(crowns,cf,X,Y+h*.622,Z,h*.83,h*1.06,1,new T.Quaternion().setFromAxisAngle(V(0,1,0),j+k*pi/3),crown)
  }
  }else woodland.push([X,Y-.29,Z,h,h*(.36+rand()*.24),C([0x88cbbb,0x6ea4bd,0xb3d9ac,0x7d96bc,0xccddb7][j%5])])
  }}
@@ -636,6 +655,34 @@ const lowRock=new T.IcosahedronGeometry(1,0)
  }}
  box(wood,23,4.77,-16,3.4,1.47,4.5);box(gold,23,4.9,-13.7,.82,.84,.12,bulbs)
  done()
+}
+// A flowering bough beside the lakeside lookout, outside the walking pier.
+const cherry=group(scene,12.31,11.94,32.18)
+cherry.rotation.y=.5
+{
+ const b=batch(cherry),{bloom,sprig}=bouquet(b),rnd=random(51)
+ const branch=(start,end,r)=>{
+  const p=V(...start),e=V(...end)
+  const path=u=>p.clone().lerp(e,u).add(V(.047*sin(u*11),.066*sin(u*8),.04*sin(u*7)))
+  for(let i=0;i<11;i++){
+   const q=path(i/11),a=i*2.4
+   b.line(0x633a49,q.toArray(),path((i+1)/11).toArray(),r*(1-i*.086))
+   const v=q.clone().add(V(.19*cos(a),.16+.22*rnd(),.23*sin(a)))
+   b.line(0x7b4646,q.toArray(),v.toArray(),.015)
+   for(let j=0;j<4;j++){
+    const t=j*2.4+a
+    sprig(j%2?0x8ea355:0x588052,...q.toArray(),.16,.34,t,1.1)
+    bloom([0xffafbf,0xffdee2,0xff8495,0xffbeaa][j],v.x+.13*cos(t),v.y+.1*rnd(),v.z+.13*sin(t),.076+.078*rnd(),t,1.26,5)
+   }
+  }
+  return i=>path(i/11).toArray()
+ }
+ b.line(wood,[-7,-12,0],[-6,-2,0],.32)
+ const joint=branch([-6,-2,0],[-2.61,-3.36,.25],.066)
+ branch(joint(3),[-4.26,-1.04,0],.06)
+ branch(joint(6),[-3.47,-2.27,.39],.045)
+ branch(joint(0),[-5.51,.05,-.3],.061)
+ b.done()
 }
 // Across the lake, the city comes into view as the gondola rises.
 const windows=new T.MeshBasicMaterial()
@@ -1094,7 +1141,7 @@ function frame(dt){
  wheel.rotation.z=spin
  if(angle<7)movePods()
  let target=V()
- approach.visible=angle===1
+ approach.visible=angle===1;cherry.visible=angle===0
  let lensShift=0
  if(angle===0){
  camera.position.set(16.6,12.7,40.1)
@@ -1137,7 +1184,7 @@ renderer.setAnimationLoop(()=>{
  }
  frame(dt);skyTime(dt)
  if(angle>=11)sea.update(elapsed,angle,wet)
- else if(angle>=7)summit.update(elapsed,dt,camera)
+ else if(angle>=7)summit.update(elapsed,dt,camera,quality)
  else {
   atmosphere()
   if(angle>=3)cabin.update(elapsed,dt,wet)

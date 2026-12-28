@@ -50,6 +50,8 @@ npm run build
 zip -X cute_cute-H5.zip index.html
 ```
 
+detail.js 生成木纹、云杉、花叶和旋转体模型，材质在本地生成，使用独立的随机种子。湖岸的花枝只在全景机位显示，远岸树冠使用交叉贴片。山顶草叶通过顶点着色器随风摆动，省电档只绘制一半草叶。船头的罗盘为固定装饰。
+
 果冻海的海面、帆船和潜水场景在 sea.js。山顶模型和天象在 summit.js，首次进入时初始化。木屋模型、窗户与炉火动画在 cabin.js，场景缩略图在 covers。界面在 template.html，三维场景、程序材质和交互逻辑在 vista.js。build.cjs 将依赖和许可信息嵌入网页。本地 design 目录仅用于存放参考稿，不随仓库分发。
 
 修改轮轴高度请查看 hub，吊舱变换在 movePods，车厢近景在 interior，机位在 frame。天空着色器与 cloudMap 控制云层，skyTime 和 palettes 控制时段。water.onBeforeRender 控制倒影更新频率，resize 控制各档分辨率。

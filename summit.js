@@ -1,3 +1,4 @@
+import {timber, bouquet, random} from './detail.js'
 import * as T from 'three'
 
 // The alpine world shares the lake's clock, sky palette and weather uniforms.
@@ -183,11 +184,19 @@ export function createSummit({env,common,sky,skyHeader,skyWeather,group,batch,pa
  const camp=group(scene),b=batch(camp),{box,line,add,orb}=b
  const wood=0x875135,dark=0x40283a,cream=0xffdda0,iron=0x46343e
  const black=new T.MeshBasicMaterial({color:0xffcc68})
- const rock=new T.DodecahedronGeometry(1),blade=new T.ConeGeometry(1,1,4),up=V(0,1,0)
+ const rock=new T.IcosahedronGeometry(1,1),blade=new T.ConeGeometry(1,1,4),up=V(0,1,0)
+ const stonePos=rock.attributes.position
+ for(let i=0;i<stonePos.count;i++){
+  const v=V().fromBufferAttribute(stonePos,i)
+  v.multiplyScalar(.94+.134*sin(v.x*8+v.y*12+v.z*16))
+  stonePos.setXYZ(i,v.x,v.y,v.z)
+ }
+ rock.computeVertexNormals()
  const haloMat=new T.SpriteMaterial({map:shineMap,depthWrite:false,blending:T.AdditiveBlending,color:0xffad54})
  function halo(parent,x,y,z,r,mat=haloMat){
   const o=new T.Sprite(mat);o.position.set(x,y,z);o.scale.setScalar(r);parent.add(o);return o
  }
+ const ring=new T.TorusGeometry(1,.056,6,24),flat=new T.Quaternion().setFromAxisAngle(V(1,0,0),pi/2)
  function lamp(x,y,z){
   for(let side of [-1,1]){
    line(iron,[x,y+side*.14,z],[x,y+side*.18,z],.144)
@@ -195,6 +204,8 @@ export function createSummit({env,common,sky,skyHeader,skyWeather,group,batch,pa
   }
   line(cream,[x,y-.145,z],[x,y+.145,z],.111,black)
   add(blade,wood,x,y+.213,z,.226,.136,.226)
+  for(let h of [-.14,.14])add(ring,0xeaa451,x,y+h,z,.145,.145,.145,flat)
+  add(ring,iron,x,y+.337,z,.07,.079,.158)
   orb(cream,x,y+.296,z,.036)
   halo(scene,x,y,z,1.36)
  }
@@ -214,6 +225,15 @@ export function createSummit({env,common,sky,skyHeader,skyWeather,group,batch,pa
  }
  hill.setAttribute('color',new T.Float32BufferAttribute(colors,3));hill.computeVertexNormals()
  const turf=solid.clone();turf.vertexColors=true;turf.onBeforeCompile=solid.onBeforeCompile
+ const scatter=random(842)
+ turf.map=paint(512,512,(c,w,h)=>{
+  c.fillStyle='#dddbc5';c.fillRect(0,0,w,h)
+  for(let i=0;i<18000;i++){
+   c.fillStyle=i%2?'#564b323d':'#fffedf60'
+   c.fillRect(scatter()*w,scatter()*h,scatter()*5,scatter()*3)
+  }
+ })
+ turf.map.wrapS=turf.map.wrapT=T.RepeatWrapping;turf.map.repeat.set(17,17)
  mesh(hill,turf)
  const pine=new T.MeshBasicMaterial({map:forestMat.map,alphaTest:.44,side:T.DoubleSide})
  for(let i=0;i<180;i++){
@@ -226,30 +246,79 @@ export function createSummit({env,common,sky,skyHeader,skyWeather,group,batch,pa
   if(abs(x)<2.9)continue
   add(rock,[0x715960,0x7c7376,0x505265][i%3],x,ground(x,z)-.17*w,z,w,w*.69,w*.82,new T.Quaternion().setFromAxisAngle(up,rnd()*6))
  }
- for(let i=0;i<1900;i++){
-  let x=rnd()*19-9.5,z=rnd()*16-8
-  if(Math.hypot(x,z)<2.45+rnd()*.8||x<-1&&x>-4.7&&abs(z)<2.24)continue
-  let y=ground(x,z),h=.085+rnd()**2*.34
-  for(let j=-1;j<=1;j++)add(blade,[0x578549,0x99b550,0x53703c][i%3],x+.065*j,y+h*.29,z,.039,h,.038,new T.Quaternion().setFromAxisAngle(V(0,0,1),-j*.52))
-  if(i%6===0){
-   let c=[0xffc040,0xffefe4,0xf69cbd,0xe69168][Math.floor(rnd()*4)]
-   line(0x5e8b44,[x,y,z],[x,y+h,z],.011)
-   for(let k=0;k<5;k++)orb(c,x+.044*cos(k*1.257),y+h+.017,z+.044*sin(k*1.257),.037,.026,.036)
-   orb(0xffb751,x,y+h+.045,z,.029)
+ // Tapered blades with darker roots. Animate only the tips, in one draw call.
+ const grass=new T.BufferGeometry(),xyzGrass=[],rgb=[],weights=[],indices=[]
+ const {bloom}=bouquet(b)
+ for(let i=0;i<4800;i++){
+  let x=scatter()*16-8,z=scatter()*13-6
+  if(Math.hypot(x,z)<2.53+scatter()*.71||x<-1&&x>-4.7&&abs(z)<2.24)continue
+  let y=ground(x,z)-.036,h=.114+scatter()**2*.27
+  const tint=C([0x719542,0xa7b851,0x628746,0x87b968][i%4])
+  for(let j=0;j<7;j++){
+   let a=j*2.4+i,r=scatter()*.12,l=h*(.47+.68*scatter()),w=.009+.014*scatter(),start=weights.length
+   for(let [u,s] of [[0,-1],[0,1],[.51,-.61],[.51,.61],[1,0]]){
+    const d=r+u*u*l*.5
+    xyzGrass.push(x+cos(a)*d-s*w*sin(a),y+u*l,z+sin(a)*d+s*w*cos(a))
+    rgb.push(...tint.clone().multiplyScalar(.19+u*1.2).toArray())
+    weights.push(u*u)
+   }
+   for(let k of [0,1,2,2,1,3,2,3,4])indices.push(start+k)
+  }
+  if(i%12===0&&abs(x)<5.8&&abs(z)<5.2){
+   let c=[0xffc040,0xffefe4,0xf69cbd,0xe69168][Math.floor(scatter()*4)]
+   line(0x5e8b44,[x,y,z],[x,y+h+.11,z],.007)
+   bloom(c,x,y+h+.11,z,.055+scatter()*.045,i*2.4,.66,6)
   }
  }
+ grass.setAttribute('position',new T.Float32BufferAttribute(xyzGrass,3))
+ grass.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
+ grass.setAttribute('tip',new T.Float32BufferAttribute(weights,1))
+ grass.setIndex(indices);grass.computeVertexNormals()
+ const meadow=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true})
+ meadow.onBeforeCompile=shader=>{
+  solid.onBeforeCompile(shader)
+  shader.uniforms.windTime=env.time
+  shader.vertexShader='uniform float windTime;attribute float tip;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+   transformed.x+=tip*(.044*sin(position.x*1.6+position.z*3.+windTime*1.91)+.024*sin(windTime*3.+position.z));`)
+ }
+ mesh(grass,meadow)
  // Canvas shelter with a sagging ridge, front flaps, bunting and guy ropes.
  const tent=group(scene,-2.49,.018,-.68)
  tent.rotation.y=.72
  const tb=batch(tent),fabric=new T.MeshPhongMaterial({side:T.DoubleSide,color:0xfca454,emissive:0x9e3a0c,shininess:3})
+ const canvas=paint(768,768,(c,w,h)=>{
+  const g=c.createRadialGradient(398,346,42,390,342,515)
+  g.addColorStop(0,'#fffff1');g.addColorStop(.68,'#f0bc88');g.addColorStop(1,'#823c36')
+  c.fillStyle=g;c.fillRect(0,0,w,h)
+  for(let i=0;i<w;i++){
+   c.fillStyle=i%2?'#ffefbd1a':'#60231713';c.fillRect(i,0,1,h);c.fillRect(0,i,w,1)
+  }
+  for(let x of [14,369,395,754]){
+   c.fillStyle='#993b2566';c.fillRect(x-3,0,7,h)
+   c.fillStyle='#ffeacb99';for(let i=0;i<h;i+=11)c.fillRect(x+3,i,2,6)
+  }
+  for(let x=0;x<w;x+=42){
+   c.fillStyle='#963e2e';c.beginPath();c.moveTo(x,681);c.lineTo(x+21,651);c.lineTo(x+42,681);c.fill()
+   c.fillStyle='#ffe7ac';c.beginPath();c.arc(x+21,672,4,0,ta);c.fill()
+   c.fillRect(x,687,42,4)
+  }
+  c.fillStyle='#883629';c.fillRect(0,721,w,47)
+  c.fillStyle='#ffc477';c.fillRect(0,730,w,6)
+ })
+ fabric.map=fabric.emissiveMap=canvas;fabric.emissive.set(0xd66521)
  const inner=new T.MeshPhongMaterial({side:T.DoubleSide,color:0xe6a453,emissive:0x7f310f})
  
  function sheet(points,idx,mat){
   const geometry=new T.BufferGeometry()
   geometry.setAttribute('position',new T.Float32BufferAttribute(points,3));geometry.setIndex(idx);geometry.computeVertexNormals()
+  if(mat===fabric){
+   const uv=[]
+   for(let i=0;i<=18;i++)for(let j=0;j<=12;j++)uv.push(j/12,1-i/18)
+   geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  }
   return mesh(geometry,mat,0,0,0,tent)
  }
- const cloth=(s,u,z)=>[s*(1.68*u-.105*sin(pi*u)),.06+(2.46-.19*(1-(z/1.55)**2))*(1-u),z]
+ const cloth=(s,u,z)=>[s*(1.68*u-(.143+.028*sin(9*z)+.017*sin(z*17+u*7))*sin(pi*u)),.06+(2.46-.19*(1-(z/1.55)**2))*(1-u),z]
  for(let s of [-1,1]){
   const points=[],idx=[]
   for(let i=0;i<=18;i++)for(let j=0;j<=12;j++){
@@ -287,11 +356,24 @@ export function createSummit({env,common,sky,skyHeader,skyWeather,group,batch,pa
  const lampLight=new T.PointLight(0xffa447,2.9,4,1.6);lampLight.position.set(0,1.11,.04);tent.add(lampLight)
  halo(tent,0,1,-.69,1.6)
  // A stump lantern, split timber bench, stacked firewood and a plaid blanket.
+ const bark=new T.MeshPhongMaterial({map:timber(paint,true)})
+ const grain=paint(256,256,(c,w,h)=>{
+  c.fillStyle='#f4bb7b';c.fillRect(0,0,w,h)
+  for(let i=1;i<18;i++){
+   c.beginPath()
+   for(let k=0;k<=80;k++){
+    let a=ta*k/80,r=i*7+2*sin(3*a+i*.3)+sin(a*8)
+    c.lineTo(128+r*cos(a),126+r*sin(a))
+   }
+   c.lineWidth=i%3?2:4;c.strokeStyle='#8c462778';c.stroke()
+  }
+ })
+ const cut=new T.MeshPhongMaterial({map:grain}),disc=new T.CircleGeometry(1,26)
  function log(a,e,r){
-  line(wood,a,e,r)
+  line(0x925132,a,e,r,bark)
   for(let [p,q] of [[a,e],[e,a]]){
    const v=V(...p),ext=v.clone().sub(V(...q)).normalize()
-   for(let i=0;i<3;i++)line([0xe39859,0xc27549,0xf9bb75][i],p,v.clone().addScaledVector(ext,.006+i*.002).toArray(),r*(.88-.27*i))
+   add(disc,0xffdcaf,...v.addScaledVector(ext,.004).toArray(),r*.89,r*.89,1,new T.Quaternion().setFromUnitVectors(V(0,0,1),ext),cut)
   }
  }
  log([1.38,.41,.63],[2.93,.41,-.46],.236)
@@ -305,13 +387,16 @@ export function createSummit({env,common,sky,skyHeader,skyWeather,group,batch,pa
  log([2.06,-.04,1.37],[2.06,.6,1.37],.295)
  lamp(2.06,.798,1.37)
  const stoolLight=new T.PointLight(0xffac45,1.9,2.7,1.8);stoolLight.position.set(2.06,.81,1.37);scene.add(stoolLight)
- for(let i=0;i<6;i++)log([-1.59+i%3*.21,.105+Math.floor(i/3)*.194,1.52],[-1.52+i%3*.21,.12+Math.floor(i/3)*.194,2.23],.097)
+ for(let row=0;row<3;row++)for(let i=0;i<4-row;i++){
+  const x=-1.69+i*.207+row*.104,y=.098+row*.172
+  log([x,y,1.49+.076*cos(i*5+row)],[x+.05,y,2.18+.092*sin(i+row*3)],.098)
+ }
  // Firelight, flame turbulence, and rising embers.
  const fire=group(scene,.06,0,1.24),flames=group(fire)
  for(let i=0;i<16;i++){
   let a=i*ta/16
   add(rock,i%2?0x766361:0x574650,.06+cos(a)*.63,.107,1.24+sin(a)*.63,.147,.12+rnd()*.079,.164,new T.Quaternion().setFromAxisAngle(up,a))
-  if(i%2===0)log([.06+.5*cos(a),.104,1.24+.5*sin(a)],[.06-.078*cos(a),.529,1.24-.078*sin(a)],.088)
+  if(i%2===0)log([.06+.46*cos(a),.104,1.24+.46*sin(a)],[.06+.14*cos(a),.48+.108*sin(a*3),1.24+.14*sin(a)],.088)
  }
  b.done()
  const light=new T.PointLight(0xff872b,12,6.7,1.68);light.position.y=.83;flames.add(light)
@@ -355,7 +440,9 @@ export function createSummit({env,common,sky,skyHeader,skyWeather,group,batch,pa
   const p=local.set(x,y,z).applyMatrix4(inv)
   return abs(p.z)<1.6&&p.y<2.58-abs(p.x)*1.43
  }
- function update(t,dt,camera){
+ function update(t,dt,camera,quality){
+  // Each randomly positioned blade uses nine indices. Draw a stable subset on battery saver.
+  grass.setDrawRange(0,quality===0?9*Math.floor(grass.index.count/18):grass.index.count)
   lamps.forEach((l,i)=>{
    const source=lights[i];l.color.copy(source.color);l.intensity=source.intensity;l.position.copy(source.position)
    if(l.groundColor)l.groundColor.copy(source.groundColor)
