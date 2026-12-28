@@ -1,3 +1,4 @@
+import {waterfront} from './waterfront.js'
 import {wheelLighting, lakeShadow, aerialLayer, lens} from './lighting.js'
 import {random, timber, spruce, bouquet} from './detail.js'
 import {createSea} from './sea.js'
@@ -24,7 +25,7 @@ float hash(vec2 p){vec3 p3=fract(p.xyx*.1031);p3+=dot(p3,p3.yzx+33.33);return fr
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 float fb(vec2 p){return .54*n(p)+.26*n(p*2.1)+.13*n(p*4.4)+.07*n(p*9.6);}
 `
-const env={park:{value:0},time:{value:0},sun:{value:V()},topC:{value:C()},midC:{value:C()},rim:{value:C()},cloud:{value:0},night:{value:0},dusk:{value:0}}
+const env={lodge:{value:0},lanterns:{value:0},park:{value:0},time:{value:0},sun:{value:V()},topC:{value:C()},midC:{value:C()},rim:{value:C()},cloud:{value:0},night:{value:0},dusk:{value:0}}
 // Painted cloud mask wrapped around the sky. The R channel records edge lighting.
 function paint(w,h,fn,linear=false){
  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h
@@ -62,6 +63,11 @@ uniform vec3 topC,midC,rim,sun;
 uniform float night,time,cloud,dusk;
 uniform sampler2D puffs;
 uniform float park;
+vec4 cloudAt(vec2 coord){
+ vec2 dx=dFdx(coord),dy=dFdy(coord);
+ dx.x-=floor(dx.x+.5);dy.x-=floor(dy.x+.5);
+ return textureGrad(puffs,coord,dx,dy);
+}
 `
 const skyWeather=`
  float lunar=length(d-moon);
@@ -83,9 +89,9 @@ const skyWeather=`
  // Use continuous noise across the back meridian viewed through the gondola.
  if(park>.5)warp=vec2(fb(d.xy*vec2(25.,27.)+d.z*9.),fb(d.xy*vec2(63.,72.)-d.z*16.))-.5;
  cu+=warp*vec2(.0068,.041);
- vec4 puff=texture2D(puffs,cu);
+ vec4 puff=cloudAt(cu);
  float cover=smoothstep(.085,.93,puff.a)*(1.-smoothstep(.69,.94,cu.y));
- float edge=1.-texture2D(puffs,cu+vec2(.0008,.018)).a;
+ float edge=1.-cloudAt(cu+vec2(.0008,.018)).a;
  vec3 shade=mix(vec3(.65,.79,.99),vec3(.64,.32,.49),dusk);
  vec3 lit=mix(vec3(1.,.98,.93),vec3(1.21,.88,.55),dusk);
  vec3 cc=mix(shade,lit,clamp(.23+.58*edge+.25*(1.-puff.a)+.64*(h-.39)+.53*warp.x,0.,1.));
@@ -94,9 +100,9 @@ const skyWeather=`
  if(park>.5){
   // A second bank of cumulus below the high drifting cloudlets.
   vec2 lowUV=vec2(cu.x+.185+time*.00013,cu.y*1.07+.045);
-  vec4 bank=texture2D(puffs,lowUV);
+  vec4 bank=cloudAt(lowUV);
   float body=smoothstep(.15,.97,bank.a)*(1.-smoothstep(.21,.49,lowUV.y));
-  float silver=1.-texture2D(puffs,lowUV+vec2(.003,.026)).a;
+  float silver=1.-cloudAt(lowUV+vec2(.003,.026)).a;
   float ray=pow(max(0.,dot(d,sun)),5.);
   float golden=dusk*(1.-night);
   vec3 cloudShadow=mix(vec3(.51,.67,.9),vec3(.72,.39,.52),golden);
@@ -154,7 +160,7 @@ const water=new Reflector(new T.PlaneGeometry(700,700),{textureWidth:900,texture
 uniforms:{...Reflector.ReflectorShader.uniforms,time:{value:0},storm:{value:0},sunDir:{value:V()},power:{value:0}},
 vertexShader:`uniform mat4 textureMatrix; varying vec4 ref; varying vec3 world;void main(){ref=textureMatrix*vec4(position,1.);world=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
 fragmentShader:common+lakeShadow+`
-uniform float park,night,dusk,cloud;uniform vec3 rim;
+uniform float park,night,dusk,cloud,lodge,lanterns;uniform vec3 rim;
 varying vec4 ref;varying vec3 world;
 uniform sampler2D tDiffuse;uniform float time,storm,power;uniform vec3 sunDir;uniform vec3 color;
 void main(){
@@ -194,6 +200,16 @@ if(park>.5){
  c+=vec3(1.,.54,.21)*pool*(.046+.51*night+.148*dusk)*(.06+smoothstep(.24,.69,wave+.26*r));
 
  c*=1.-under*.42;
+ if(lanterns>.5&&p.y>19.){
+  float lightSum=0.;
+  for(int i=0;i<6;i++){
+   vec2 offset=p-vec2(i<3?1.43:3.57,37.2-6.16*mod(float(i),3.));
+   float lateral=abs(dot(offset,vec2(-sight.y,sight.x))+.15*wave);
+   lightSum+=exp(-lateral*6.-length(offset)*.72)*smoothstep(-.42,.35,dot(offset,sight));
+  }
+  lightSum+=exp(-.42*abs(p.x)-.25*abs(p.y-39.));
+  c+=vec3(1.,.45,.13)*lightSum*(.18+night+.37*dusk)*(.17+smoothstep(.17,.57,wave+.3*g));
+ }
  float stripe=pow(max(0.,dot(beam,sunDir)),140.);
  float moonlit=pow(max(0.,dot(beam,normalize(vec3(-.82,.205,-.84)))),110.);
  float glitter=smoothstep(.19,.73,wave+.34*n(k*vec2(14.,3.)+time*.55));
@@ -211,7 +227,7 @@ if(storm>.015){
 gl_FragColor=vec4(c,1.);
 #include <colorspace_fragment>
 }`}})
-for(let name of ['park','night','dusk','cloud','rim'])water.material.uniforms[name]=env[name]
+for(let name of ['park','night','dusk','cloud','rim','lodge','lanterns'])water.material.uniforms[name]=env[name]
 water.rotation.x=-pi/2;scene.add(water)
 let reflectedAt=-100
 const drawReflection=water.onBeforeRender
@@ -399,10 +415,10 @@ const frost={value:0}
 for(let material of [solid,woodFinish]){
  material.onBeforeCompile=shader=>{
  shader.uniforms.frost=frost
- for(const name of ['park','dusk','night','cloud','sun'])shader.uniforms[name]=env[name]
+ for(const name of ['park','dusk','night','cloud','sun','lodge'])shader.uniforms[name]=env[name]
  shader.vertexShader='varying vec3 lampPos;\n'+shader.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
   lampPos=mvPosition.xyz*mat3(viewMatrix)+cameraPosition;`)
- shader.fragmentShader='varying vec3 lampPos;uniform float park,dusk,night,cloud;uniform vec3 sun;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+ shader.fragmentShader='varying vec3 lampPos;uniform float lodge,park,dusk,night,cloud;uniform vec3 sun;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
   if(park>.5){
    vec3 N=normal*mat3(viewMatrix);
    vec3 E=normalize(cameraPosition-lampPos);
@@ -422,7 +438,7 @@ for(let material of [solid,woodFinish]){
    float dx=min(abs(p.x-10.95),abs(p.x-5.85));
    vec3 diff=vec3(dx,p.y-4.37,p.z-4.65);
    float gleam=1./(1.+dot(diff,diff)*1.74);
-   if(p.z>8.7&&p.z<41.){
+   if(p.z>8.7&&p.z<41.&&lodge<.5){
     vec3 post=vec3(p.x-2.075,p.y-1.82,mod(p.z-8.86,6.4)-3.2);
     gleam+=.63/(1.+dot(post,post)*4.);
    }
@@ -798,33 +814,8 @@ cherry.rotation.y=.5
  branch(joint(0),[-5.51,.05,-.3],.061)
  b.done()
 }
-// Across the lake, the city comes into view as the gondola rises.
-const windows=new T.MeshBasicMaterial()
-{
- const {box,line,light,done}=batch(base)
- for(let j=0;j<23;j++){
- let x=-26+j*2.45,z=54+rand()*4,h=3+rand()**2*12+(j===10?6:0)
- const c=[0x52587b,0x697593,0x766e88,0x526784][j%4]
- box(c,x,h/2,z,2.3,h,3.2)
- box(0x66697d,x,h+.23,z,1.68,.46,2.6)
- if(h>8){
- box(j%2?0x80d3fc:0xffac93,x,h-.16,z-1.61,2.21,.1,.07,windows)
- box(0xffcea2,x+.915,h*.515,z-1.612,.057,h*.96,.064,windows)
- box(0x515170,x,h+.67,z,1.21,.49,1.77)
- }
- if(j%3===0){
- box(0x48425d,x,1.06,z-3.69,2.39,2,1.46)
- box(0xffcd93,x,1.57,z-4.44,2.19,.44,.05,windows)
- }
- if(h>10){line(iron,[x,h,z],[x,h+1.85,z],.046);light(x,h+1.85,z,.092)}
- for(let k=1;k<h/.65;k++)for(let w=-2;w<=2;w++){
- if(rand()>.58)box(rand()<.68?0xffcd8f:0x95daff,x+w*.425,.65*k,z-1.61,.24,.31,.05,windows)
- }
- }
- box(0x3e4760,0,.4,54,56,1.2,8)
- for(let j=-27;j<=27;j++)light(j,1.1,49.97,.08)
- done()
-}
+const town=group(scene)
+const cityTime=waterfront({scene:town,group,batch,env,V,forestMat,pinePlane})
 const particles=(count,material,lines=false)=>{
  let geo=new T.BufferGeometry(),p=new T.BufferAttribute(new Float32Array(count*3),3)
  geo.setAttribute('position',p)
@@ -998,11 +989,13 @@ function skyTime(dt){
  hemi.color.copy(C(0xfff6ff).lerp(C(0xffe3ea),dusk).lerp(C(0x8095f0),night))
  hemi.groundColor.copy(C(0xc397ae).lerp(C(0x504879),night))
  hemi.intensity=(1.67-night*.69)*(1-.31*cloud)
- windows.color.setScalar(.31+night*.97+dusk*.47);bulbs.color.setScalar(.77+night*.8+dusk*.38);glow.uniforms.power.value=.245+night*.81+dusk*.42
+ cityTime(night,dusk,cloud);bulbs.color.setScalar(.77+night*.8+dusk*.38);glow.uniforms.power.value=.245+night*.81+dusk*.42
  scene.fog.color.copy(rim);scene.fog.density=.0025+.0105*cloud
  hills.forEach((mat,j)=>mat.color.copy(C([0x927698,0x716b98,0x4a6488,0x284262][j]).multiplyScalar(1-night*.89)).lerp(rim,[.57,.34,.18,.052][j]+.23*cloud))
- const park=angle<3
+ const park=angle<7
  env.park.value=Number(park)
+ env.lodge.value=Number(park&&angle>=3)
+ env.lanterns.value=env.lodge.value*Number(cabin.state.lamps)
  if(park){
   const golden=dusk*(1-cloud)
   key.color.lerp(C(0xffc48b),golden*.85)
@@ -1020,12 +1013,17 @@ function skyTime(dt){
   bulbs.color.setRGB(.77+.51*dusk+1.47*night,.69+.44*dusk+.63*night,.58+.28*dusk+.31*night)
   opal.emissive.copy(C(0x111837)).lerp(C(0xffba61),.41*night+.17*golden)
  }
- lightPark(angle,quality,elapsed,hour,dusk,night,cloud,spin)
+ if(env.lodge.value){
+  bounce.intensity*=.62
+  hemi.intensity*=.87
+  scene.fog.density+=.0006
+ }
+ lightPark(angle,quality,elapsed,hour,dusk,night,cloud,spin,cabin.windowX())
  let u=water.material.uniforms;u.color.value.copy(col(4,0x465e7c));u.time.value=elapsed;u.storm.value=wet;u.sunDir.value.copy(sun);u.power.value=(1-cloud)*(1-night*.9)
 }
 const finishPark=lens(renderer,env)
-const lightPark=wheelLighting(renderer,scene,key,water,[base,wheel,cabinSet,approach],[surface,interior])
 const cabin=createCabin({scene,group,batch,paint,V,solid,shineMap,dropsGlass,common,env,forestMat,pinePlane})
+const lightPark=wheelLighting(renderer,scene,key,water,[base,wheel,cabinSet,approach,town,cabin.root],[surface,interior])
 let summit,sea
 const paths={
 wave:'M2 7q2-3 5 0t5 0 5 0 5 0M2 12q2-3 5 0t5 0 5 0 5 0M2 17q2-3 5 0t5 0 5 0 5 0',
@@ -1138,6 +1136,7 @@ function select(i){
  controls[0].hidden=!home||i>4
  controls[1].hidden=!home||i>4
  $('hint').hidden=area!==0
+ town.visible=area===0
  cabin.root.visible=home
  reflectedAt=-100;zoom=1;angle=i;yaw=pitch=gy=gp=0
  locations.forEach((e,k)=>{e.hidden=areaOf(k)!==area;e.classList.toggle('on',k===i);e.setAttribute('aria-pressed',k===i)})
@@ -1296,12 +1295,23 @@ function frame(dt){
  }else if(angle>=3){
  const location=angle>=11?sea:angle>=7?summit:cabin
  location.frame(camera,target,angle,elapsed)
+ if(angle>=3&&angle<=6){
+  // Architectural projection: preserve vertical mullions and wheel supports.
+  const delta=target.clone().sub(camera.position)
+  lensShift=delta.y/Math.hypot(delta.x,delta.z)/Math.tan(camera.fov*pi/360)
+  target.y=camera.position.y
+ }
  }else{
  camera.position.copy(pods[0].position);camera.position.y-=.78;camera.position.z=2.46
- target.copy(camera.position).add(V(0,-.128,1));camera.fov=portrait?83:66
+ target.copy(camera.position).add(V(0,-.094,1));camera.fov=portrait?83:66
  }
  if(angle===2){gy=clamp(gy,-1.02,1.02);yaw=clamp(yaw,-1.02,1.02)}
  let dir=target.sub(camera.position).normalize(),az=Math.atan2(dir.x,-dir.z)+yaw,el=clamp(Math.asin(dir.y)+pitch,-1.14,1.31)
+ if(angle===3||angle===5){
+  // Shift the lens while looking around from the window or balcony.
+  lensShift+=Math.tan(el)/Math.tan(camera.fov*pi/360)
+  el=0
+ }
  camera.lookAt(camera.position.clone().add(V(sin(az)*cos(el),sin(el),-cos(az)*cos(el))))
  camera.zoom=zoom;glow.uniforms.scale.value=canvas.height*.355/Math.tan(camera.fov*pi/360);camera.updateProjectionMatrix()
  if(lensShift){
@@ -1326,12 +1336,12 @@ renderer.setAnimationLoop(()=>{
  else if(angle>=7)summit.update(elapsed,dt,camera,quality)
  else {
   atmosphere()
-  if(angle>=3)cabin.update(elapsed,dt,wet)
+  if(angle>=3)cabin.update(elapsed,dt,wet,quality)
  }
  mixAmbience(elapsed,angle,env.night.value,wet,ice,camera.position.y,angle>=11?sea.state:angle>=7?summit.state:cabin.state)
  if(angle<7&&elapsed>next&&(hour>17||hour<2)&&weather===0){burst();next=elapsed+14+Math.random()*15}
  effects(elapsed,angle>=13?0:wet,angle>=13?0:ice)
  renderer.render(angle>=11?sea.scene:angle>=7?summit.scene:scene,camera)
- finishPark(angle<3&&quality>0)
+ finishPark(angle<7&&quality>0)
  if(firstFrame){firstFrame=false;requestAnimationFrame(resetTimer)}
 })

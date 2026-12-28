@@ -1,6 +1,6 @@
 import * as T from 'three'
 
-// Keep the shadow frustum on the attraction. The other destinations reuse the
+// Aim one shadow atlas at the area visible from each viewpoint. The other destinations reuse the
 // original unshadowed key light, even when a new world is created mid-ride.
 export function wheelLighting(renderer,scene,key,water,casters,receivers){
  const sun=new T.DirectionalLight()
@@ -17,15 +17,15 @@ export function wheelLighting(renderer,scene,key,water,casters,receivers){
   m.castShadow=casters.includes(group)
  })
  const u=water.material.uniforms
- Object.assign(u,{castMap:{value:null},castMatrix:{value:shadow.matrix},castPower:{value:0},castSpread:{value:0}})
+ Object.assign(u,{castMap:{value:null},castMatrix:{value:shadow.matrix},castOrigin:{value:0},castPower:{value:0},castSpread:{value:0}})
  const reflect=water.onBeforeRender
  water.onBeforeRender=function(...args){
   u.castMap.value=sun.visible?shadow.map?.texture:null
   reflect.apply(this,args)
  }
- let last=-10,lastHour=-1,lastAngle=-1,lastQuality=-1,lastSpin=-1
- return (angle,quality,t,hour,dusk,night,cloud,spin)=>{
-  const active=angle<3
+ let lastPane=-10,last=-10,lastHour=-1,lastAngle=-1,lastQuality=-1,lastSpin=-1
+ return (angle,quality,t,hour,dusk,night,cloud,spin,pane)=>{
+  const active=angle<7,home=angle>=3&&active
   key.visible=!active
   sun.visible=renderer.shadowMap.enabled=active
   if(!active){
@@ -42,26 +42,30 @@ export function wheelLighting(renderer,scene,key,water,casters,receivers){
    shadow.mapSize.set(size,size)
   }
   const interval=[.2,.066,.032][quality]
-  const update=angle!==lastAngle||quality!==lastQuality||Math.abs(hour-lastHour)>.024||t<last||((spin!==lastSpin||hour!==lastHour)&&t-last>=interval)
+  const update=(home&&Math.abs(lastPane-pane)>.003)||angle!==lastAngle||quality!==lastQuality||Math.abs(hour-lastHour)>.024||t<last||(((!home&&spin!==lastSpin)||hour!==lastHour)&&t-last>=interval)
   if(update){
    const pier=angle===1
-   sun.target.position.set(0,6,pier?9:1)
-   const w=pier?18:14.8
+   const inside=angle===3||angle===4
+   if(home)sun.target.position.set(0,3.1,inside?43:37)
+   else if(angle===2)sun.target.position.set(0,6,55)
+   else sun.target.position.set(0,6,pier?9:1)
+   const w=home?(inside?6.7:15.2):angle===2?34:pier?18:14.8
    Object.assign(cam,{left:-w,right:w,top:w,bottom:-w,near:10,far:98})
    cam.updateProjectionMatrix()
    // Keep the light just above the horizon through civil twilight.
    sun.position.copy(key.position).normalize()
    sun.position.y=Math.max(.104,sun.position.y)
    sun.position.normalize().multiplyScalar(54).add(sun.target.position)
-   shadow.bias=-.00018
-   shadow.normalBias=quality===0?.036:.019
+   shadow.bias=inside?-.000069:-.00018
+   shadow.normalBias=(quality===0?.036:.019)*(inside?.42:1.)
    shadow.radius=[1.06,1.44,2.03][quality]
    shadow.needsUpdate=true
-   last=t;lastSpin=spin;lastAngle=angle;lastHour=hour;lastQuality=quality
+   lastPane=pane;last=t;lastSpin=spin;lastAngle=angle;lastHour=hour;lastQuality=quality
   }
   sun.color.copy(key.color)
   sun.intensity=(3.38+.73*dusk-2.36*night)*(1-.91*cloud)
   shadow.intensity=(.92-.39*night)*(1-.63*cloud)
+  u.castOrigin.value=sun.target.position.z
   u.castPower.value=(.45+.09*dusk-.26*night)*(1-cloud)
   u.castSpread.value=1.55/size
  }
@@ -73,7 +77,7 @@ export const lakeShadow=`
 #include <packing>
 uniform sampler2D castMap;
 uniform mat4 castMatrix;
-uniform float castPower,castSpread;
+uniform float castPower,castSpread,castOrigin;
 float pierShade(vec3 wp,float ripple){
  if(castPower<.001)return 0.;
  vec3 p=(castMatrix*vec4(wp,1.)).xyz;
@@ -81,7 +85,7 @@ float pierShade(vec3 wp,float ripple){
  float edge=1.-smoothstep(.424,.498,max(d.x,d.y));
  p.xy+=castSpread*vec2(ripple*.89,ripple*1.68);
  if(edge<=.0||p.z>1.||p.z<=.0)return 0.;
- float penumbra=smoothstep(5.,18.,length(wp.xz));
+ float penumbra=smoothstep(5.,18.,length(wp.xz-vec2(0.,castOrigin)));
  p.xy+=castSpread*penumbra*ripple*vec2(2.,6.);
  float total=0.;
  for(int i=0;i<5;i++){

@@ -1,11 +1,12 @@
+import {lakeside} from './lakeside.js'
 import {timber, bouquet, lathe, random} from './detail.js'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import * as T from 'three'
 
 // The front of the house faces local -Z, toward the wheel. Heights start at floor level.
 export function createCabin({scene,group,batch,paint,V,solid,shineMap,dropsGlass,common,env,forestMat,pinePlane}){
- const root=group(scene,-24,1.46,39)
- root.rotation.y=Math.atan2(root.position.x,root.position.z)
+ const root=group(scene,0,1.46,42)
+ // The wheel sits at the origin in the XY plane, facing the lodge across the lake.
  root.updateMatrixWorld()
  const world=(x,y,z)=>V(x,y,z).applyMatrix4(root.matrixWorld)
  const inverse=root.matrixWorld.clone().invert(),local=V()
@@ -31,7 +32,16 @@ export function createCabin({scene,group,batch,paint,V,solid,shineMap,dropsGlass
  function light(x,y,z,color,power,range){
   const l=new T.PointLight(color,power,range,1.65);l.position.set(x,y,z);root.add(l);return l
  }
- const room=light(.18,2.73,1.5,0xffb159,10,7.7),fire=light(-2.98,.79,2.51,0xff781f,6,5.4)
+ // Two local sources. The pendant casts a shadow from the books and ceramics;
+ // the brass lantern adds a small, warmer pool near the right edge of the table.
+ const pendant=new T.SpotLight(0xffd091,5,7.7,1.075,.62,1.58)
+ pendant.position.set(1.54,3.06,1.74);pendant.target.position.set(.04,.59,1.51)
+ pendant.shadow.mapSize.set(768,768);pendant.shadow.autoUpdate=false
+ pendant.shadow.bias=-.00031;pendant.shadow.normalBias=.006;pendant.shadow.radius=1.34
+ pendant.shadow.camera.near=.19
+ root.add(pendant,pendant.target)
+ const desk=light(1.11,1.02,.88,0xff9d4a,.39,1.54)
+ const room=light(-.29,2.77,2.86,0xffb159,6,6.9),fire=light(-2.98,.79,2.51,0xff781f,6,5.4)
  const halo=new T.SpriteMaterial({map:shineMap,blending:T.AdditiveBlending,depthWrite:false,color:0xffab45})
  function glow(x,y,z,w,m=halo){
   const o=new T.Sprite(m);o.position.set(x,y,z);o.scale.set(w,w,1);root.add(o);return o
@@ -70,6 +80,8 @@ export function createCabin({scene,group,batch,paint,V,solid,shineMap,dropsGlass
    if(flowers&&i%2)bloom([0xff99a1,0xffda7f,0xffefe0][i%3],px,py+.16*r,pz,.52*r,a,.73,8)
   }
  }
+ line(walnut,[1.54,3.32,1.74],[1.54,7.44,1.74],.025)
+ lantern(1.54,3.28,1.74,.177)
  // Raised structure, open front porch, shingled gable and skylight.
  box(walnut,0,-.22,1.62,9.63,.36,9.15)
  for(let i=0;i<34;i++)box([oak,0xbc7351,0xc47b53][i%3],0,-.055,-2.8+i*.27,9.55,.105,.264)
@@ -203,9 +215,11 @@ export function createCabin({scene,group,batch,paint,V,solid,shineMap,dropsGlass
    c.fillStyle=j%4?'#fff6df':'#bb937a';c.fillRect(0,j,w,1)
   }
  })})
+ let lastBook=0
  function books(x,y,z,n){
   for(let i=0;i<n;i++){
    const a=rand()*.41-.205,col=[green,berry,0x384772,honey][i%4],Y=y+.035+i*.079
+   lastBook=a
    const piece=(c,dx,dy,dz,w,h,d,mat)=>tilt(c,x+cos(a)*dx+sin(a)*dz,Y+dy,z+cos(a)*dz-sin(a)*dx,w,h,d,0,a,0,mat)
    for(let j of [-1,1])piece(col,0,j*.031,0,.39,.011,.27,clothbound)
    piece(ivory,0,0,0,.376,.055,.255,pages)
@@ -243,6 +257,21 @@ export function createCabin({scene,group,batch,paint,V,solid,shineMap,dropsGlass
   }
   orb(brass,cupX+.111*cos(a),.903,cupZ+.111*sin(a),.008)
  }
+ // Painted trim and silk bookmark on the window ledge.
+ const coverArt=paint(384,250,(c,w,h)=>{
+  c.fillStyle='#35405e';c.fillRect(0,0,w,h)
+  c.strokeStyle=c.fillStyle='#ecbe7b';c.lineWidth=2
+  for(let m of [10,16])c.strokeRect(m,m,w-2*m,h-2*m)
+  c.translate(w/2,h/2)
+  for(let k=0;k<16;k++){
+   c.rotate(pi/8)
+   c.beginPath();c.moveTo(-7,39);c.lineTo(0,k%2?69:86);c.lineTo(7,39);c.stroke()
+  }
+  c.beginPath();c.arc(0,0,31,0,pi*2);c.fill()
+  c.fillStyle='#35405e';c.beginPath();c.arc(11,-8,26,0,pi*2);c.fill()
+ })
+ const front=mesh(root,new T.PlaneGeometry(.383,.262),new T.MeshPhongMaterial({map:coverArt}),-.29,.972,.92)
+ front.rotation.order='YXZ';front.rotation.set(-pi/2,lastBook,0)
  const steam=[]
  for(let i=0;i<14;i++)steam.push(glow(0,0,0,.1,new T.SpriteMaterial({map:shineMap,transparent:true,depthWrite:false})))
  // Fireplace on the west wall. The hearth has a recessed, dark firebox.
@@ -296,6 +325,36 @@ export function createCabin({scene,group,batch,paint,V,solid,shineMap,dropsGlass
    }`})
   mesh(flames,new T.PlaneGeometry(1.56,1.22-i*.29),material,-3.55+.23*i,.939-.11*i,2.5).rotation.y=pi/2
  }
+ // Coal bed and embers share the fireplace switch.
+ const hot=new T.MeshBasicMaterial({color:0xff651b}),coals=batch(flames)
+ const grain=random(1807)
+ for(let i=0;i<86;i++){
+  const x=-3.64+.36*grain(),z=1.82+grain()*1.36
+  coals.orb(i%4?0xf05c20:0xffdd64,x,.24+.055*grain(),z,.024+grain()*.045,.018,.042,hot)
+ }
+ coals.done()
+ const ash=new T.BufferGeometry(),flecks=new T.Float32BufferAttribute(new Float32Array(33*3),3)
+ ash.setAttribute('position',flecks)
+ const sparks=new T.Points(ash,new T.PointsMaterial({map:shineMap,color:0xffd48b,transparent:true,depthWrite:false,blending:T.AdditiveBlending,size:.052}))
+ sparks.frustumCulled=false;flames.add(sparks)
+ for(let y of [1.775,1.939])box(brass,-3.173,y,2.5,.043,.026,2.78,interior)
+ for(let i=-3;i<=3;i++){
+  const z=2.5+.35*i
+  orb(brass,-3.17,1.86,z,.043,.043,.043,gold)
+ }
+ // Mantel candles and a wrought-iron poker stand.
+ for(let i=0;i<3;i++){
+  const z=3.03+.137*i,h=.172+.12*sin(i*4)
+  line(ivory,[-3.33,2,z],[-3.33,2+h,z],.053)
+  orb(0xffc163,-3.33,2.047+h,z,.022,.054,.022,hot)
+ }
+ line(coal,[-3.31,.08,1.056],[-3.31,1.17,1.056],.027)
+ orb(coal,-3.31,.067,1.056,.21,.062,.21)
+ line(brass,[-3.31,1.12,.913],[-3.31,1.12,1.196],.024)
+ for(let z of [.942,1.17]){
+  line(coal,[-3.24,.17,z],[-3.31,1.17,z],.023)
+  orb(brass,-3.31,1.196,z,.042)
+ }
  const fireGlow=halo.clone();glow(-3.18,.79,2.5,3,fireGlow)
  lantern(-3.42,2.21,1.42,.19);plant(-3.49,2,3.58,.168)
  // Framed mountain print and bookshelves.
@@ -308,7 +367,29 @@ export function createCabin({scene,group,batch,paint,V,solid,shineMap,dropsGlass
    for(let x=0;x<w+2;x++)c.lineTo(x,188+48*i+sin(x*.018+i*3)*36+cos(x*.029)*16+rand()*(3+i*i))
    c.lineTo(w,h);c.fill()
   }
+  const water=c.createLinearGradient(0,310,0,400)
+  water.addColorStop(0,'#dc8c77');water.addColorStop(1,'#434675')
+  c.fillStyle=water;c.fillRect(0,310,w,90)
+  for(let i=0;i<490;i++){
+   const y=310+grain()*90
+   c.fillStyle=i%3?'#ffdca76b':'#ffc5bb42'
+   c.fillRect(304+(grain()-.5)*(55+(y-310)*1.25),y,grain()*17,grain()*1.7)
+  }
+  for(let i=0;i<90;i++){
+   const x=grain()*w,scale=Math.max(.0,Math.abs(x-267)-64)/203
+   if(scale===0)continue
+   const h=scale*(46+grain()*101),y=380+21*scale
+   c.fillStyle='#152942'
+   for(let j=0;j<6;j++){
+    const r=h*(.152-j*.019)
+    c.beginPath();c.moveTo(x-r,y-j*h*.14);c.lineTo(x,y-(j*.14+.39)*h);c.lineTo(x+r,y-j*h*.14);c.fill()
+   }
+  }
  })
+ for(let s of [-1,1]){
+  box(walnut,-3.562,2.79,2.5+s*.91,.17,1.48,.076)
+  box(walnut,-3.562,2.79+s*.708,2.5,.17,.076,1.89)
+ }
  box(brass,-3.59,2.79,2.5,.11,1.39,1.77,interior)
  mesh(root,new T.PlaneGeometry(1.61,1.23),new T.MeshBasicMaterial({map:art}),-3.52,2.79,2.5).rotation.y=pi/2
  for(let i=0;i<6;i++){
@@ -342,15 +423,16 @@ export function createCabin({scene,group,batch,paint,V,solid,shineMap,dropsGlass
   orb(i%3?0x759457:0x567f53,x,y-.32,z,.41,.43,.42,solid)
   orb([0xffb159,0xffaca0,0xfff6bc][i%3],x,y+.11,z,.085,.079,.085,solid)
  }
+ const exterior=lakeside({root,b,group,batch,V,env,shineMap,brass,oak,walnut,honey,box,line,orb,tilt,bloom,sprig})
  b.done()
  const state={open:false,fire:true,lamps:true}
  function frame(camera,target,angle){
   const narrow=camera.aspect<.94
   const [eye,look,fov]=[
-   [[.18,1.42,2.41],[narrow?.25:.46,narrow?1.24:1.48,-3],narrow?79:59],
+   [[.18,1.42,2.41],[narrow?.18:.32,narrow?1.24:1.49,-3],narrow?79:59],
    [[-.66,1.41,3.32],[-3.6,1.45,narrow?2.45:2.18],narrow?93:68],
-   [[-3.31,1.56,-2.18],[narrow?-2.28:1.1,3.36,-15],narrow?70:49],
-   [[2.12,1.41,-16.25],[.19,2.43,0],narrow?81:52]
+   [[-3.31,1.56,-2.18],[narrow?-2.35:.66,3.36,-15],narrow?70:51],
+   [[2.12,1.41,-16.25],[.19,2.61,0],narrow?81:55]
   ][angle-3]
   camera.position.copy(world(...eye));target.copy(world(...look));camera.fov=fov
  }
@@ -358,13 +440,31 @@ export function createCabin({scene,group,batch,paint,V,solid,shineMap,dropsGlass
   const p=local.set(x,y,z).applyMatrix4(inverse)
   return p.y<4.4&&Math.abs(p.x)<4.91&&p.z>-3.28&&p.z<6.6
  }
- function update(t,dt,wet){
+ let lastShadow=-20
+ function update(t,dt,wet,quality){
+  exterior(t,state)
+  const night=env.night.value,golden=env.dusk.value
+  const cast=state.lamps&&quality>0
+  if(cast&&!pendant.castShadow)pendant.shadow.needsUpdate=true
+  pendant.castShadow=cast
+  if(cast&&Math.abs(pane.position.x-lastShadow)>.025){
+   pendant.shadow.needsUpdate=true
+   lastShadow=pane.position.x
+  }
+  pendant.intensity=state.lamps?3.15+night*4.6+golden*1.47:0
+  desk.intensity=state.lamps?.135+.176*night+.069*golden:0
+  if(state.fire)for(let i=0;i<33;i++){
+   const v=(i*.389+t*(.45+.09*sin(i)))%1
+   flecks.setXYZ(i,-3.31+.046*cos(i+v*9),.38+1.21*v,2.5+.44*sin(16*i)+v*.11*cos(v*5+i))
+  }
+  flecks.needsUpdate=state.fire
+  hot.color.set(state.fire?0xffa454:0x2d2123)
   glass.uniforms.t.value=t;glass.uniforms.wet.value=wet
   pane.position.x+=((state.open?2.18:0)-pane.position.x)*(1-Math.exp(-dt*5))
   const flicker=1+.083*sin(17*t)+.055*cos(12*t)+.12*sin(t*8)
   flames.visible=state.fire
-  fire.intensity=state.fire?6.45*flicker:0;fireGlow.opacity=state.fire?.78*flicker:0
-  room.intensity=state.lamps?7+env.night.value*7:0
+  fire.intensity=state.fire?4.17*flicker:0;fireGlow.opacity=state.fire?.78*flicker:0
+  room.intensity=state.lamps?3.4+env.night.value*6.13:0
   halo.opacity=state.lamps?.88:0
   lamps.color.set(state.lamps?0xffda94:0x534343)
   steam.forEach((s,i)=>{
@@ -373,5 +473,5 @@ export function createCabin({scene,group,batch,paint,V,solid,shineMap,dropsGlass
    s.scale.setScalar(.082+.122*f);s.material.opacity=.43*sin(f*pi)
   })
  }
- return {root,state,frame,sheltered,update,world}
+ return {root,state,frame,sheltered,update,world,windowX:()=>pane.position.x}
 }
