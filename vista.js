@@ -1,3 +1,5 @@
+import {createSea} from './sea.js'
+import seaCover from './covers/sea.jpg'
 import {createSummit} from './summit.js'
 import summitCover from './covers/summit.jpg'
 import wheelCover from './covers/wheel.jpg'
@@ -695,7 +697,7 @@ function effects(t,wet,ice){
  let [x,y,z,v]=drops[i],h=(y-t*v*(b?13:1.25))%28
  h=(h+28)%28;x+=camera.position.x+(b?h*.16:sin(t*v+i));z+=camera.position.z
  let yy=h+max(0,camera.position.y-14)
- if(angle>=3&&(angle>=7?summit:cabin).sheltered(x,yy,z))yy=-6
+ if(angle>=3&&angle<11&&(angle>=7?summit:cabin).sheltered(x,yy,z))yy=-6
  if(b){o.p.setXYZ(i*2,x,yy,z);o.p.setXYZ(i*2+1,x+.072,yy+.46,z)}else o.p.setXYZ(i,x,yy,z)
  }
  o.p.needsUpdate=true
@@ -839,8 +841,14 @@ function skyTime(dt){
  let u=water.material.uniforms;u.color.value.copy(col(4,0x465e7c));u.time.value=elapsed;u.storm.value=wet;u.sunDir.value.copy(sun);u.power.value=(1-cloud)*(1-night*.9)
 }
 const cabin=createCabin({scene,group,batch,paint,V,solid,shineMap,dropsGlass,common,env,forestMat,pinePlane})
-let summit
+let summit,sea
 const paths={
+wave:'M2 7q2-3 5 0t5 0 5 0 5 0M2 12q2-3 5 0t5 0 5 0 5 0M2 17q2-3 5 0t5 0 5 0 5 0',
+boat:'M12 3 4 13h8zM15 6v7h5zM2 16h20l-4 5H6z',
+fish:'M3 8l5 4-5 4zM8 12q7-11 14 0-7 11-14 0Zm9-1h.1',
+jelly:'M3 12a9 9 0 0 1 18 0q-2 2-4.5 0T12 12t-4.5 0T3 12ZM6 15q2 1 0 5m4-5q2 4 0 7m4-7q-2 3 0 6m4-6q-2 1 0 5',
+bubble:'M11 16a4 4 0 1 0-8 0 4 4 0 1 0 8 0M20 6a4 4 0 1 0-8 0 4 4 0 1 0 8 0M21 18a2 2 0 1 0-4 0 2 2 0 1 0 4 0',
+
 shoot:'M16 3l1.2 3.9L21 8l-3.8 1.1L16 13l-1.3-3.9L11 8l3.7-1.1zM3 17l6-6M6 21l6-6M3 12l4-4',
 aurora:'M2 17q5-13 10-7t10-6M2 21q5-13 10-7t10-6M3 13V6m4 4V3m5 7V4m5 7V7',
 tent:'M2 20 14 3m-4 0 12 17H2Zm5 0 5-8 5 8',
@@ -869,15 +877,15 @@ const labels=['晴天','阴天','下雨','下雪','随机天气'],glyph=['sun','
 const pointers=new Map();let quality=1,zoom=1
 let angle=0,yaw=0,pitch=0,gy=0,gp=0,speed=1,drag=null,spin=0
 function addButton(parent,txt,ic,fn){let b=document.createElement('button');b.innerHTML=icon(ic)+txt;b.onclick=fn;$(parent).append(b);return b}
-const names=['星湾摩天轮','湖边木屋','山顶星空'],routes=['','#cabin','#summit']
-const areaOf=i=>i>=7?2:i>=3?1:0
+const names=['星湾摩天轮','湖边木屋','山顶星空','果冻海'],routes=['','#cabin','#summit','#sea']
+const areaOf=i=>i>=11?3:i>=7?2:i>=3?1:0
 const route=()=>max(0,routes.indexOf(location.hash))
-const locations=['湖岸','栈桥','吊舱','窗边','壁炉','阳台','码头','营地','帐篷','云海','仰望'].map((s,i)=>addButton('angles',s,['lake','pier','pod','window','fire','porch','pier','fire','tent','cloud','shoot'][i],()=>select(i)))
-const memory=[0,3,7]
+const locations=['湖岸','栈桥','吊舱','窗边','壁炉','阳台','码头','营地','帐篷','云海','仰望','浅滩','小船','珊瑚','水母'].map((s,i)=>addButton('angles',s,['lake','pier','pod','window','fire','porch','pier','fire','tent','cloud','shoot','wave','boat','fish','jelly'][i],()=>select(i)))
+const memory=[0,3,7,11]
 const sceneCards=names.map((name,i)=>{
- const button=addButton('scenes',name,['pod','window','tent'][i],()=>{select(memory[i]);closeMenus();try{history.replaceState(null,'',location.pathname+location.search+routes[i])}catch{}})
- button.id=['toWheel','toCabin','toSummit'][i]
- button.style.backgroundImage='linear-gradient(transparent 27%, #0d142aaa 80%, #11162aca),url('+[wheelCover,cabinCover,summitCover][i]+')'
+ const button=addButton('scenes',name,['pod','window','tent','wave'][i],()=>{select(memory[i]);closeMenus();try{history.replaceState(null,'',location.pathname+location.search+routes[i])}catch{}})
+ button.id=['toWheel','toCabin','toSummit','toSea'][i]
+ button.style.backgroundImage='linear-gradient(transparent 27%, #0d142aaa 80%, #11162aca),url('+[wheelCover,cabinCover,summitCover,seaCover][i]+')'
  return button
 })
 const controls=[['open','window','推开窗','关上窗'],['fire','fire','生火','熄火'],['lamps','lamp','开灯','关灯']].map(([key,ic,off,on])=>{
@@ -903,22 +911,35 @@ function mountainUI(){
  }
  curtains.title+=' · 晴朗夜空可见'
 }
+const sail=addButton('actions','船身起伏','boat',()=>{sea.state.sway=!sea.state.sway;updateSea()})
+const shoal=addButton('actions','鱼群','fish',()=>{sea.state.fish=!sea.state.fish;updateSea()})
+const daylight=addButton('actions','日光','sun',()=>{hour=11;weather=0;auto=false;refresh()})
+const glowNight=addButton('actions','夜光','moon',()=>{clearNight();hour=21.5})
+function updateSea(){
+ sail.setAttribute('aria-pressed',sea.state.sway)
+ shoal.setAttribute('aria-pressed',sea.state.fish)
+}
 function select(i){
  if(i!==angle && !matchMedia('(prefers-reduced-motion: reduce)').matches){
   $('view').animate([{opacity:.4},{opacity:1}],{duration:370,easing:'ease-out'})
  }
- const area=areaOf(i),home=area===1,peak=area===2
+ const area=areaOf(i),home=area===1,peak=area===2,ocean=area===3
  if(areaOf(angle)!==area)bursts=[]
  if(peak&&!summit)summit=createSummit({env,common,sky,skyHeader,skyWeather,group,batch,paint,shineMap,forestMat,pinePlane,V,C,lights:[hemi,key,bounce],solid,frost})
- $('actions').classList.toggle('alpine',peak)
+ if(ocean&&!sea)sea=createSea({env,common,sky,group,batch,paint,shineMap,V,C,lights:[hemi,key,bounce]})
+ if(ocean)updateSea()
+ sail.hidden=i!==12
+ shoal.hidden=i<13
+ daylight.hidden=glowNight.hidden=!ocean
+ $('actions').classList.toggle('alpine',peak||ocean)
  if(peak)mountainUI()
  for(let o of [rain.m,snow.m]){
-  const parent=peak?summit.scene:scene
+  const parent=peak?summit.scene:ocean?sea.scene:scene
   if(o.parent!==parent)parent.add(o)
  }
- $('rideSettings').hidden=peak
- $('boom').innerHTML=icon(peak?'shoot':'boom')
- $('boom').title=peak?'晴夜流星雨':'放烟花'
+ $('rideSettings').hidden=peak||ocean
+ $('boom').innerHTML=icon(ocean?(i>=13?'bubble':'wave'):peak?'shoot':'boom')
+ $('boom').title=ocean?(i>=13?'冒泡泡':'泛起涟漪'):peak?'晴夜流星雨':'放烟花'
  $('boom').setAttribute('aria-label',$('boom').title)
  bonfire.hidden=!peak||i>8
  curtains.hidden=stargaze.hidden=!peak
@@ -937,6 +958,7 @@ function select(i){
  $('weather').hidden=true
 }
 if(route()===2)hour=21.5
+if(route()===3)hour=11
 select(memory[route()])
 window.addEventListener('hashchange',()=>{select(memory[route()]);closeMenus();showUI()})
 const options=labels.map((s,i)=>addButton('weather',s,glyph[i],()=>{auto=i===4;if(auto)roll();else weather=i;refresh();$('weather').hidden=true}))
@@ -952,6 +974,7 @@ $('time').oninput=e=>hour=+e.target.value/60
 $('moon').onclick=()=>hour=21.5
 $('dawn').onclick=()=>hour=6.16
 $('boom').onclick=()=>{
+ if(angle>=11){sea.trigger(elapsed,camera,angle>=13);return}
  if(angle>=7){clearNight();summit.shoot(elapsed,camera,true);return}
  const area=areaOf(angle)
  burst();for(let delay of [540,1070])setTimeout(()=>{if(areaOf(angle)===area)burst()},delay)
@@ -1085,8 +1108,8 @@ function frame(dt){
  camera.fov=2*Math.atan(halfHeight/distance)*180/pi
  lensShift=(8.56-eye)/halfHeight
  }else if(angle>=3){
- const location=angle>=7?summit:cabin
- location.frame(camera,target,angle)
+ const location=angle>=11?sea:angle>=7?summit:cabin
+ location.frame(camera,target,angle,elapsed)
  }else{
  camera.position.copy(pods[0].position);camera.position.y-=.78;camera.position.z=2.46
  target.copy(camera.position).add(V(0,-.128,1));camera.fov=portrait?83:66
@@ -1113,14 +1136,15 @@ renderer.setAnimationLoop(()=>{
  $('clock').textContent=fmt(m/60)+':'+fmt(m%60);if(!scrub)$('time').value=m
  }
  frame(dt);skyTime(dt)
- if(angle>=7)summit.update(elapsed,dt,camera)
+ if(angle>=11)sea.update(elapsed,angle,wet)
+ else if(angle>=7)summit.update(elapsed,dt,camera)
  else {
   atmosphere()
   if(angle>=3)cabin.update(elapsed,dt,wet)
  }
- mixAmbience(elapsed,angle,env.night.value,wet,ice,camera.position.y,angle>=7?summit.state:cabin.state)
+ mixAmbience(elapsed,angle,env.night.value,wet,ice,camera.position.y,angle>=11?sea.state:angle>=7?summit.state:cabin.state)
  if(angle<7&&elapsed>next&&(hour>17||hour<2)&&weather===0){burst();next=elapsed+14+Math.random()*15}
- effects(elapsed,wet,ice)
- renderer.render(angle>=7?summit.scene:scene,camera)
+ effects(elapsed,angle>=13?0:wet,angle>=13?0:ice)
+ renderer.render(angle>=11?sea.scene:angle>=7?summit.scene:scene,camera)
  if(firstFrame){firstFrame=false;requestAnimationFrame(resetTimer)}
 })

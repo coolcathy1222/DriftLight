@@ -1,3 +1,4 @@
+import waves from './audio/waves.mp3'
 import fireplace from './audio/fireplace.mp3'
 // Field recordings only. Embedded in the offline page by esbuild.
 import boat from './audio/boat.mp3'
@@ -8,7 +9,7 @@ import insects from './audio/summer-night.mp3'
 export function setupAmbience(){
  const byId=id=>document.getElementById(id)
  const button=byId('speaker'),volume=byId('volume'),status=byId('soundStatus')
- let audio,master,channels,requested=false,loading=false,stopTimer
+ let audio,master,filter,channels,requested=false,loading=false,stopTimer
  let previous=0
  const shapes={
   on:'M15 8q4 4 0 8m3-11q7 7 0 14',
@@ -38,12 +39,15 @@ export function setupAmbience(){
     audio=new AudioContext()
     master=audio.createGain()
     master.gain.value=0
-    master.connect(audio.destination)
+    filter=audio.createBiquadFilter()
+    filter.type='lowpass';filter.Q.value=-4
+    filter.frequency.value=20000
+    master.connect(filter);filter.connect(audio.destination)
    }
    loading=true;update()
    await audio.resume()
    if(!channels){
-    const buffers=await Promise.all([boat,wind,rain,insects,fireplace].map(bytes=>audio.decodeAudioData(bytes.slice().buffer)))
+    const buffers=await Promise.all([boat,wind,rain,insects,fireplace,waves].map(bytes=>audio.decodeAudioData(bytes.slice().buffer)))
     channels=buffers.map(buffer=>{
      const source=audio.createBufferSource(),channel=audio.createGain()
      source.buffer=buffer;source.loop=true
@@ -84,7 +88,12 @@ export function setupAmbience(){
   const up=angle===2?Math.min(1,Math.max(0,(height-2)/17)):0
   const indoors=angle===3||angle===4
   const outside=indoors?(cabin.open?.84:.27):1
-  const levels=angle>=7?[
+  const dive=angle>=13
+  filter.frequency.setTargetAtTime(dive?530:20000,audio.currentTime,.23)
+  const levels=angle>=11?[
+   dive?.49:angle===12?.84:.28, dive?.13:.23+.11*wet,
+   wet*(dive?.18:.87),0,0,dive?.68:angle===12?.48:.92
+  ]:angle>=7?[
    0, (angle===8?.24:angle===7?.44:.64)+.12*snow,
    wet*(angle===8?.68:.91), night*(1-wet)*(1-snow)*.19,
    cabin.fire?(angle===7?.84:angle===8?.53:0):0
@@ -95,6 +104,6 @@ export function setupAmbience(){
    outside*night*(1-wet)*(1-snow)*(angle===2?.13:.36),
    cabin.fire?[0,0,0,.64,.98,.14,0][angle]:0
   ]
-  channels.forEach((node,i)=>node.gain.setTargetAtTime(levels[i],audio.currentTime,.38))
+  channels.forEach((node,i)=>node.gain.setTargetAtTime(levels[i]??0,audio.currentTime,.38))
  }
 }

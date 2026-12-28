@@ -1,10 +1,18 @@
 # 栖光漫游 · Driftlight
 
-[在线体验](https://evil2d.com/cute_cute/) · [湖边木屋](https://evil2d.com/cute_cute/#cabin) · [山顶星空](https://evil2d.com/cute_cute/#summit)
+[在线体验](https://evil2d.com/cute_cute/) · [湖边木屋](https://evil2d.com/cute_cute/#cabin) · [果冻海](https://evil2d.com/cute_cute/#sea) · [山顶星空](https://evil2d.com/cute_cute/#summit)
 
 在支持 WebGL 2 的浏览器中打开 index.html 即可游玩，无需联网。cute_cute-H5.zip 是发布包，内含独立的 index.html。线上路径为 /cute_cute/，首页另用 /arcade/cute-cute.jpg 作为封面。
 
-点击左上角「栖光漫游」切换三个场景。时间和天气会延续到下个场景。各场景在本次打开期间记住机位，切换时重置转向和缩放。
+点击左上角「栖光漫游」切换四个场景。时间和天气会延续到下个场景。各场景在本次打开期间记住机位，切换时重置转向和缩放。
+
+## 果冻海
+
+直接打开 /cute_cute/#sea 会进入上午 11 点的浅滩。从左上角菜单进入时保留当前时间和天气。「日光」和「夜光」分别切到 11:00 和 21:30 的晴天，并退出随机天气。
+
+- 浅滩可以观察帆船、浪花和夜光潮。小船朝向落日，可关闭船身起伏。右上角波纹按钮可在前方激起涟漪。
+- 珊瑚和水母是两个水下机位。可隐藏鱼群，点击右上角气泡按钮放出一串气泡。水下随时间和云量变暗，雨雪只在海面上方显示。
+- 打开扬声器能听到海浪、船边水声和风声。水下用低通滤波模拟听感，回到陆地后恢复正常。
 
 ## 山顶星空
 
@@ -42,7 +50,7 @@ npm run build
 zip -X cute_cute-H5.zip index.html
 ```
 
-山顶模型和天象在 summit.js，首次进入时初始化。木屋模型、窗户与炉火动画在 cabin.js，场景缩略图在 covers。界面在 template.html，三维场景、程序材质和交互逻辑在 vista.js。build.cjs 将依赖和许可信息嵌入网页。本地 design 目录仅用于存放参考稿，不随仓库分发。
+果冻海的海面、帆船和潜水场景在 sea.js。山顶模型和天象在 summit.js，首次进入时初始化。木屋模型、窗户与炉火动画在 cabin.js，场景缩略图在 covers。界面在 template.html，三维场景、程序材质和交互逻辑在 vista.js。build.cjs 将依赖和许可信息嵌入网页。本地 design 目录仅用于存放参考稿，不随仓库分发。
 
 修改轮轴高度请查看 hub，吊舱变换在 movePods，车厢近景在 interior，机位在 frame。天空着色器与 cloudMap 控制云层，skyTime 和 palettes 控制时段。water.onBeforeRender 控制倒影更新频率，resize 控制各档分辨率。
 
@@ -61,3 +69,4 @@ ambience.js 使用 Web Audio 播放现有录音。首次点扬声器启用，设
 - [Crickets Chirping At Night](https://soundbible.com/2083-Crickets-Chirping-At-Night.html) 由 Lisa Redfern 录制，公有领域。
 
 - [Fireplace](https://soundbible.com/1543-Fireplace.html) 由 ezwa 录制，公有领域。游戏中截取并处理为 23 秒的壁炉循环音。
+- [oceanwavescrushing.wav](https://freesound.org/people/Luftrum/sounds/48412/) 由 Luftrum 录制，Porrumentzio 编辑，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。游戏中将录音截取为 26 秒循环，并对水下机位做低通滤波。
