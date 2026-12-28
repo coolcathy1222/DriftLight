@@ -1109,7 +1109,8 @@ function select(i){
  const area=areaOf(i),home=area===1,peak=area===2,ocean=area===3
  if(areaOf(angle)!==area)bursts=[]
  if(peak||ocean)key.visible=true
- if(peak&&!summit)summit=createSummit({env,common,sky,skyHeader,skyWeather,group,batch,paint,shineMap,forestMat,pinePlane,V,C,lights:[hemi,key,bounce],solid,frost})
+ if(!peak&&summit)summit.release()
+ if(peak&&!summit)summit=createSummit({renderer,env,common,sky,skyHeader,skyWeather,group,batch,paint,shineMap,forestMat,pinePlane,V,C,solid,frost})
  if(ocean&&!sea)sea=createSea({env,common,sky,group,batch,paint,shineMap,V,C,lights:[hemi,key,bounce]})
  if(ocean)updateSea()
  sail.hidden=i!==12
@@ -1342,6 +1343,6 @@ renderer.setAnimationLoop(()=>{
  if(angle<7&&elapsed>next&&(hour>17||hour<2)&&weather===0){burst();next=elapsed+14+Math.random()*15}
  effects(elapsed,angle>=13?0:wet,angle>=13?0:ice)
  renderer.render(angle>=11?sea.scene:angle>=7?summit.scene:scene,camera)
- finishPark(angle<7&&quality>0)
+ finishPark(angle<11&&quality>0)
  if(firstFrame){firstFrame=false;requestAnimationFrame(resetTimer)}
 })

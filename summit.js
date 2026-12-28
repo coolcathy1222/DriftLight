@@ -1,12 +1,15 @@
+import {campsite} from './camp.js'
+import {alpineLighting,rockFace,cloudDeck} from './alpine.js'
 import {timber, bouquet, random} from './detail.js'
 import * as T from 'three'
 
 // The alpine world shares the lake's clock, sky palette and weather uniforms.
-export function createSummit({env,common,sky,skyHeader,skyWeather,group,batch,paint,shineMap,forestMat,pinePlane,V,C,lights,solid,frost}){
+export function createSummit({renderer,env,common,sky,skyHeader,skyWeather,group,batch,paint,shineMap,forestMat,pinePlane,V,C,solid,frost}){
  const scene=new T.Scene(),state={fire:true,aurora:true}
- const lamps=lights.map(l=>l.clone());scene.add(...lamps)
- let seed=918273
- const rnd=()=> (seed=seed*16807%2147483647)/2147483647
+ const lamps=[new T.HemisphereLight(),new T.DirectionalLight(),new T.DirectionalLight()]
+ scene.add(...lamps)
+ lamps[2].position.set(-4,7,6)
+ const rnd=random(918273)
  const {sin,cos,PI:pi,abs,max,min,exp}=Math,ta=pi*2
  const aurora={value:1}
  const uniforms={...env,aurora,frost}
@@ -31,6 +34,9 @@ export function createSummit({env,common,sky,skyHeader,skyWeather,group,batch,pa
  float y=max(0.,d.y),dist=length(d-sun);
  vec3 moon=normalize(vec3(-.295,.39,-.9));
  vec3 col=mix(rim,midC,smoothstep(-.06,.24,y));
+ float twilight=dusk*(1.-night)*(1.-cloud);
+ col=mix(col,mix(vec3(1.,.658,.33),vec3(.903,.382,.584),smoothstep(.05,.27,y)),twilight*.37);
+ col+=vec3(.65,.275,.126)*exp(-dist*6.)*twilight;
  col=mix(col,topC,smoothstep(.11,.64,y));
  if(night>0.001){
   vec2 u=d.xy+vec2(.18,.35)*d.z;
@@ -39,9 +45,12 @@ export function createSummit({env,common,sky,skyHeader,skyWeather,group,batch,pa
   float ridge=dot(d,normalize(vec3(-.49,1.,.337)))+.122*(dust-.51)+.048*(knots-.5);
   float core=exp(-abs(ridge)*11.5);
   float lane=smoothstep(.012,.089,abs(ridge-.018+.036*(knots-.5)));
-  float lum=core*(.4+lane)*pow(.06+.62*dust+.55*knots,3.);
-  vec3 galaxy=mix(vec3(.23,.29,.82),vec3(1.,.51,.43),smoothstep(.27,.74,knots+.24*dust));
-  col+=night*(galaxy*lum*.59+vec3(.025,.06,.17)*core);
+  float wisps=fb(u*127.+2.*knots);
+  float lum=core*(.19+lane)*pow(.04+.62*dust+.55*knots,3.)*(.47+1.19*wisps);
+  col+=vec3(.033,.055,.13)*night*exp(-abs(ridge)*4.7);
+  col+=vec3(.063,.084,.15)*exp(-19.*length(d-moon))*night;
+  vec3 galaxy=mix(vec3(.21,.39,.92),vec3(.91,.549,.53),smoothstep(.27,.74,knots+.24*dust));
+  col+=night*(galaxy*lum*.57+vec3(.025,.06,.17)*core);
   vec2 q=d.xz/(1.+y)*720.;
   float r=hash(floor(q));
   float faint=step(.985-.22*core*knots,r)*(1.-smoothstep(0.,.25,length(fract(q)-.5)));
@@ -54,10 +63,10 @@ export function createSummit({env,common,sky,skyHeader,skyWeather,group,batch,pa
     float u=a+sin(3.*a+t+1.53*b)*.09;
     float fold=.183+.071*b+.072*sin(4.*u+t+2.*b)+.038*sin(9.*u-1.2*t+b)+.014*sin(18.*u+t);
     float h=y-fold;
-    float veil=smoothstep(-.046,.025,h)*exp(-max(h,0.)*10.);
-    float threads=.52+.35*n(vec2(u*73.,t))+.13*n(vec2(342.*u,t));
+    float veil=smoothstep(-.019,.014,h)*exp(-max(h,0.)*12.4);
+    float threads=.34+.42*n(vec2(u*73.,t))+.34*n(vec2(342.*u,t));
     float patches=.52+.42*sin(6.*u-t+b);
-    vec3 color=mix(vec3(.024,.53,.37),vec3(.28,.064,.56),smoothstep(.01,.24,h));
+    vec3 color=mix(vec3(.02,.43,.34),vec3(.28,.064,.56),smoothstep(.01,.24,h));
     col+=color*veil*threads*patches*night*aurora*(1.-b*.42);
    }
   }
@@ -67,26 +76,29 @@ export function createSummit({env,common,sky,skyHeader,skyWeather,group,batch,pa
  const skyMesh=mesh(sky.geometry,dome);skyMesh.renderOrder=-100
 
  // Point stars stay legible across pixel densities, including on the zenith view.
- const stars=[],radii=[]
- for(let i=0;i<8200;i++){
-  const y=rnd(),a=rnd()*ta,r=Math.sqrt(1-y*y)
-  stars.push(410*r*sin(a),410*y,410*r*cos(a));radii.push(rnd()**7)
+ const stars=[],radii=[],starRand=random(591)
+ for(let i=0;i<10600;i++){
+  const y=starRand(),a=starRand()*ta,r=Math.sqrt(1-y*y)
+  stars.push(410*r*sin(a),410*y,410*r*cos(a));radii.push(starRand()**9)
  }
  const buf=new T.BufferGeometry()
  buf.setAttribute('position',new T.Float32BufferAttribute(stars,3))
  buf.setAttribute('mag',new T.Float32BufferAttribute(radii,1))
  const starMat=new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
   vertexShader:`attribute float mag;uniform float time;varying float glow,m;
-   void main(){m=mag;glow=.69+.3*sin(time*1.5+position.y);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=2.2+m*5.;}`,
+   void main(){m=mag;glow=(.76+.24*sin(time*1.5+position.y))*smoothstep(10.,79.,position.y);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=2.25+m*5.2+m*m*m*5.4;}`,
   fragmentShader:`uniform float night,cloud;varying float glow,m;
    void main(){vec2 p=abs(gl_PointCoord-.5);float h=length(p);
-    float f=exp(-h*9.)+m*.45*exp(-min(p.x,p.y)*32.)*(1.-smoothstep(.1,.5,h));
-    gl_FragColor=vec4(mix(vec3(.58,.76,1.),vec3(1.,.91,.8),m),night*(1.-cloud)*glow*f*1.74);}`})
+    float f=exp(-h*(8.5+7.*m))+m*m*.66*exp(-min(p.x,p.y)*57.-h*5.8);
+    f+=.127*m*m*exp(-h*6.);
+    f*=1.-smoothstep(.36,.5,h);
+    gl_FragColor=vec4(mix(vec3(.58,.76,1.),vec3(1.,.91,.8),m),night*(1.-cloud)*glow*f*1.49);}`})
  scene.add(new T.Points(buf,starMat))
  // Continuous rings of ridges, with several strips down each face for spurs and snow.
+ const ridgeRand=random(569),firRand=random(1234)
  for(let j=0;j<4;j++){
   const R=[307,188,99,56][j],N=710,rows=12,points=[],idx=[]
-  const noise=Array.from({length:1024},rnd)
+  const noise=Array.from({length:1024},ridgeRand)
   function sample(u,k){
    let p=u*k,i=Math.floor(p),f=p-i
    return noise[i%k]*(1-f)+noise[(i+1)%k]*f
@@ -94,11 +106,17 @@ export function createSummit({env,common,sky,skyHeader,skyWeather,group,batch,pa
   for(let i=0;i<=N;i++){
    const u=i/N,a=u*ta
    let h=.172*sample(u,14+j)+.092*sample(u,33)+.032*sample(u,110)+.013*sample(u,354)
-   h+=.107*exp(-((a-.48)**2)*102)+.095*exp(-((a-5.98)**2)*108)
+   h+=.125*exp(-((a-.48)**2)*102)+.092*exp(-((a-5.88)**2)*108)
+   h+=.019*(sample(u,211)-.5)+.009*(sample(u,337)-.5)
+   if(j<2)h+=.104*exp(-((a-5.16)**2)*82)+.07*exp(-((a-5.06)**2)*211)
    h-=.066+j*.063
+   // Preserve a saddle in the skyline directly below the evening sun.
+   const gap=exp(-((a-5.49)**2)*39)
+   h=h*.84+.004-j*.004+.012*(sample(u,69)-.5)
+   h+=gap*(.045-j*.052-h+.023*(sample(u,123)-.5)+.023*(sample(u,39)-.5))*.9
    for(let k=0;k<rows;k++){
     let v=k/(rows-1),r=R*(1-.42*v+.04*cos(a*12+v*4)+.018*sin(a*33-v*4))
-    const bend=a+.14*v*sin(a*8+v*3)+.025*sin(v*4)*cos(a*15)
+    const bend=a+.078*v*sin(a*8+v*3)+.019*sin(v*4)*cos(a*15)
     const spur=sin(pi*v)*(.13*sample((u+.033*v)%1,50)+.05*sample(u,182)-.096)
     const y=(1-v)*h*R-v*34+R*spur
     points.push(r*sin(bend),y,-r*cos(bend))
@@ -107,28 +125,37 @@ export function createSummit({env,common,sky,skyHeader,skyWeather,group,batch,pa
    }
   }
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.setIndex(idx)
-  mesh(g,shader(`void main(){
-    float layer=`+j.toFixed(1)+`;
-    float angle=atan(pos.x,-pos.z);
-    float altitude=pos.y/length(pos.xz);
-    vec2 p=vec2(angle*34.,altitude*27.);
-    p.x+=1.31*sin(10.*angle+4.*altitude)+1.21*altitude+fb(p)*.68;
-    float vein=fb(p*vec2(1.28,.42));
-    float light=smoothstep(.22,.72,vein+.22*sin(angle*28.+altitude*24.));
-    float slope=altitude+(vein-.52)*.18+.046*(fb(p*7.)-.5);
-    float snow=smoothstep(.109,.134,slope+.032*frost);
-    vec3 rock=mix(vec3(.036,.062,.145),vec3(.18,.23,.39),light);
-    vec3 ice=mix(vec3(.36,.46,.75),vec3(1.,.96,.94),light);
-    ice=mix(ice,vec3(.42,.29,.57)+vec3(.82,.41,.21)*light,dusk);
-    vec3 c=mix(rock*(.75-.17*layer),ice,snow);
-    c=mix(c,c*vec3(.07,.114,.24),night);
-    float haze=clamp(.43-.118*layer+.54*cloud+.34*(1.-smoothstep(-13.,12.,pos.y)),0.,.98);
-    vec3 foggy=mix(c,rim,haze*haze);
-    float mist=(1.-smoothstep(-8.,-.4,pos.y+vein*3.))*.73;
-    vec3 hazeTint=mix(vec3(.72,.78,.96),vec3(1.,.68,.52),dusk);
-    gl_FragColor=vec4(mix(foggy,mix(hazeTint,vec3(.067,.084,.22),night),mist),1.);
+  mesh(g,shader('void main(){\n'+rockFace+'\n}'))
+  // Small spruce silhouettes anchor the two lower ridges in the cloud deck.
+  if(j>1){
+   const tips=[]
+   for(let i=0;i<N;i++){
+    const start=i*rows*3,end=start+rows*3
+    if(points[start+1]<-10||points[start+1]>5)continue
+    const a=i/N*ta
+    const count=Math.floor(2.31+2.25*sin(a*21)+firRand()*2)
+    for(let n=0;n<count;n++){
+     const v=firRand(),mix=k=>points[start+k]*(1-v)+points[end+k]*v
+     const x=mix(0),y=mix(1),z=mix(2),h=.27+.89*firRand()**2
+     for(let tier=0;tier<3;tier++){
+      const w=h*(.245-.049*tier),dx=w*cos(a),dz=w*sin(a),base=y+(.228*tier-.12)*h
+      tips.push(x-dx,base,z-dz,x,base+h*.59,z,x+dx,base,z+dz)
+     }
+    }
+   }
+   const trees=new T.BufferGeometry()
+   trees.setAttribute('position',new T.Float32BufferAttribute(tips,3))
+   mesh(trees,shader(`void main(){
+    float z=length(pos-cameraPosition);
+    float mist=clamp(.1+.0025*z+.49*cloud+.44*(1.-smoothstep(-9.,2.,pos.y)),0.,.98);
+    vec3 needles=mix(vec3(.031,.092,.128),vec3(.131,.076,.139),dusk);
+    vec3 haze=mix(midC,rim,.49);
+    needles=mix(needles,vec3(.008,.012,.034),night);
+    haze=mix(haze,vec3(.054,.063,.143),.78*night);
+    gl_FragColor=vec4(mix(needles,haze,mist),1.);
     #include <colorspace_fragment>
    }`))
+  }
  }
  const clouds=new T.PlaneGeometry(602,602,115,115)
  const puff=clouds.attributes.position
@@ -136,20 +163,7 @@ export function createSummit({env,common,sky,skyHeader,skyWeather,group,batch,pa
   const x=puff.getX(i),y=puff.getY(i)
   puff.setZ(i,1.86*sin(x*.076+sin(y*.093))+1.17*cos(y*.158+sin(x*.205))+.75*rnd())
  }
- const sea=mesh(clouds,shader(`
- void main(){
-  vec2 p=(pos.xz+vec2(1.,.26)*time*.81)*.046;
-  float value=1.-abs(fb(p+fb(p*1.7))-.59)*1.78;
-  float vapour=fb(p*2.2+value);
-  float edge=smoothstep(.39,.80,value*.55+.38*vapour+.18*fb(p*6.8));
-  vec3 shade=mix(vec3(.31,.51,.78),vec3(.41,.24,.54),dusk);
-  vec3 light=mix(vec3(1.,.97,.93),vec3(1.14,.73,.51),dusk);
-  vec3 sea=mix(shade,light,edge)*(.83+.31*vapour);
-  sea=mix(sea,sea*vec3(.08,.135,.31),night);
-  sea=mix(sea,rim,.048+.52*cloud+.24*smoothstep(40.,185.,length(pos.xz)));
-  gl_FragColor=vec4(sea,1.);
-  #include <colorspace_fragment>
- }`,`varying vec3 pos;void main(){vec4 p=modelMatrix*vec4(position,1.);pos=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}`),0,-8,0)
+ const sea=mesh(clouds,shader(cloudDeck,`varying vec3 pos;void main(){vec4 p=modelMatrix*vec4(position,1.);pos=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}`),0,-8,0)
  sea.rotation.x=-pi/2
  // Head and tapered tail of each shooting star lie along a direction in world space.
  const trail=paint(256,32,(c,w,h)=>{
@@ -179,7 +193,6 @@ export function createSummit({env,common,sky,skyHeader,skyWeather,group,batch,pa
   }
   next=t+7+rnd()*12
  }
-
 
  const camp=group(scene),b=batch(camp),{box,line,add,orb}=b
  const wood=0x875135,dark=0x40283a,cream=0xffdda0,iron=0x46343e
@@ -234,8 +247,8 @@ export function createSummit({env,common,sky,skyHeader,skyWeather,group,batch,pa
   }
  })
  turf.map.wrapS=turf.map.wrapT=T.RepeatWrapping;turf.map.repeat.set(17,17)
- mesh(hill,turf)
- const pine=new T.MeshBasicMaterial({map:forestMat.map,alphaTest:.44,side:T.DoubleSide})
+ const terrain=mesh(hill,turf)
+ const pine=new T.MeshLambertMaterial({map:forestMat.map,alphaTest:.44,side:T.DoubleSide})
  for(let i=0;i<180;i++){
   const a=rnd()*ta,r=7+rnd()*10,x=r*sin(a),z=r*cos(a),h=1.6+rnd()**2*7.8
   if(z<0&&abs(x)<r*.84||z>0&&(abs(x)<r*.5||x>0&&abs(x)<r*.93))continue
@@ -281,7 +294,7 @@ export function createSummit({env,common,sky,skyHeader,skyWeather,group,batch,pa
   shader.vertexShader='uniform float windTime;attribute float tip;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
    transformed.x+=tip*(.044*sin(position.x*1.6+position.z*3.+windTime*1.91)+.024*sin(windTime*3.+position.z));`)
  }
- mesh(grass,meadow)
+ const blades=mesh(grass,meadow)
  // Canvas shelter with a sagging ridge, front flaps, bunting and guy ropes.
  const tent=group(scene,-2.49,.018,-.68)
  tent.rotation.y=.72
@@ -306,14 +319,29 @@ export function createSummit({env,common,sky,skyHeader,skyWeather,group,batch,pa
   c.fillStyle='#ffc477';c.fillRect(0,730,w,6)
  })
  fabric.map=fabric.emissiveMap=canvas;fabric.emissive.set(0xd66521)
- const inner=new T.MeshPhongMaterial({side:T.DoubleSide,color:0xe6a453,emissive:0x7f310f})
- 
+ const folds=paint(384,512,(c,w,h)=>{
+  c.fillStyle='#fff3d7';c.fillRect(0,0,w,h)
+  for(let i=0;i<9;i++){
+   const g=c.createLinearGradient(i*49,0,i*49+42,0)
+   g.addColorStop(0,'#3c100e00');g.addColorStop(.53,'#6c160639');g.addColorStop(1,'#fff5d910')
+   c.save();c.transform(1,0,-.52,1,0,0);c.fillStyle=g;c.fillRect(i*49,0,49,h);c.restore()
+  }
+  c.fillStyle='#8338218c'
+  for(let j=0;j<512;j+=6)c.fillRect(179-j*.32,j,1.7,3)
+ })
+ const inner=new T.MeshPhongMaterial({side:T.DoubleSide,color:0xe6a453,emissive:0x7f310f,map:folds,emissiveMap:folds})
+
  function sheet(points,idx,mat){
   const geometry=new T.BufferGeometry()
   geometry.setAttribute('position',new T.Float32BufferAttribute(points,3));geometry.setIndex(idx);geometry.computeVertexNormals()
   if(mat===fabric){
    const uv=[]
    for(let i=0;i<=18;i++)for(let j=0;j<=12;j++)uv.push(j/12,1-i/18)
+   geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  }
+  if(mat===inner){
+   const uv=[]
+   for(let i=0;i<points.length;i+=3)uv.push(Math.abs(points[i])*.58,points[i+1]*.395)
    geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   }
   return mesh(geometry,mat,0,0,0,tent)
@@ -352,7 +380,7 @@ export function createSummit({env,common,sky,skyHeader,skyWeather,group,batch,pa
   if(i)tb.line(dark,[x-.091,1.78+.29*(x-.091)**2,1.61],[x,y,1.61],.009)
   tb.orb(cream,x,y-.042,1.61,.032,.044,.032,black)
  }
- tb.done()
+
  const lampLight=new T.PointLight(0xffa447,2.9,4,1.6);lampLight.position.set(0,1.11,.04);tent.add(lampLight)
  halo(tent,0,1,-.69,1.6)
  // A stump lantern, split timber bench, stacked firewood and a plaid blanket.
@@ -365,15 +393,21 @@ export function createSummit({env,common,sky,skyHeader,skyWeather,group,batch,pa
     let a=ta*k/80,r=i*7+2*sin(3*a+i*.3)+sin(a*8)
     c.lineTo(128+r*cos(a),126+r*sin(a))
    }
-   c.lineWidth=i%3?2:4;c.strokeStyle='#8c462778';c.stroke()
+   c.lineWidth=i%3?2.6:4;c.strokeStyle='#652915a2';c.stroke()
+  }
+  for(let a of [.37,2.93,4.47]){
+   c.beginPath();c.moveTo(128+128*cos(a),128+128*sin(a))
+   c.lineTo(128+98*cos(a+.06),128+98*sin(a+.06))
+   c.lineTo(128+63*cos(a+.03),128+63*sin(a+.03))
+   c.lineWidth=3;c.strokeStyle='#4f1e12';c.stroke()
   }
  })
- const cut=new T.MeshPhongMaterial({map:grain}),disc=new T.CircleGeometry(1,26)
+ const cut=new T.MeshPhongMaterial({map:grain,shininess:3,specular:0x140c0a}),disc=new T.CircleGeometry(1,26)
  function log(a,e,r){
   line(0x925132,a,e,r,bark)
   for(let [p,q] of [[a,e],[e,a]]){
    const v=V(...p),ext=v.clone().sub(V(...q)).normalize()
-   add(disc,0xffdcaf,...v.addScaledVector(ext,.004).toArray(),r*.89,r*.89,1,new T.Quaternion().setFromUnitVectors(V(0,0,1),ext),cut)
+   add(disc,r>.19?0xad7957:0xe1b787,...v.addScaledVector(ext,.004).toArray(),r*.89,r*.89,1,new T.Quaternion().setFromUnitVectors(V(0,0,1),ext),cut)
   }
  }
  log([1.38,.41,.63],[2.93,.41,-.46],.236)
@@ -396,8 +430,10 @@ export function createSummit({env,common,sky,skyHeader,skyWeather,group,batch,pa
  for(let i=0;i<16;i++){
   let a=i*ta/16
   add(rock,i%2?0x766361:0x574650,.06+cos(a)*.63,.107,1.24+sin(a)*.63,.147,.12+rnd()*.079,.164,new T.Quaternion().setFromAxisAngle(up,a))
-  if(i%2===0)log([.06+.46*cos(a),.104,1.24+.46*sin(a)],[.06+.14*cos(a),.48+.108*sin(a*3),1.24+.14*sin(a)],.088)
+  if(i%2===0)log([.06+.46*cos(a),.104,1.24+.46*sin(a)],[.06+.14*cos(a),.48+.108*sin(a*3),1.24+.14*sin(a)],.078)
  }
+ const embers=campsite({b,tb,V,ground,ring,flat,flames,batch,paint})
+ tb.done()
  b.done()
  const light=new T.PointLight(0xff872b,12,6.7,1.68);light.position.y=.83;flames.add(light)
  const warm=haloMat.clone();halo(flames,0,.64,0,3.5,warm)
@@ -405,12 +441,12 @@ export function createSummit({env,common,sky,skyHeader,skyWeather,group,batch,pa
   const mat=shader(`uniform float offset;
   void main(){
    vec2 u=vec2(pos.x*.82+.5,pos.y*.72+.5);
-   float t=time*2.71+offset;
+   float t=time*2.42+offset;
    vec2 p=u*vec2(6.,3.)-vec2(0.,t);
-   p.x+=1.5*u.y*sin(t*1.3)+fb(p)*1.4;
+   p.x+=1.22*u.y*sin(t*1.3)+fb(p)*1.4;
    float l=fb(p)+.41-abs(u.x-.5)*1.91-u.y*.91;
    float opacity=smoothstep(.025,.135,l)*smoothstep(0.,.18,u.y)*(1.-smoothstep(.87,1.,u.y));
-   vec3 c=mix(vec3(1.,.15,.012),vec3(1.,.88,.32),smoothstep(.11,.48,l));
+   vec3 c=mix(vec3(1.,.115,.009),vec3(1.,.88,.39),smoothstep(.11,.48,l));
    gl_FragColor=vec4(c,opacity);
   }`)
   mat.uniforms={...uniforms,offset:{value:i*7.19}};mat.transparent=true;mat.depthWrite=false
@@ -420,16 +456,17 @@ export function createSummit({env,common,sky,skyHeader,skyWeather,group,batch,pa
  debris.setAttribute('position',xyz)
  const sparks=new T.Points(debris,new T.PointsMaterial({color:0xffb33c,map:shineMap,size:.068,blending:T.AdditiveBlending,transparent:true,depthWrite:false}))
  sparks.frustumCulled=false;flames.add(sparks)
+ const lighting=alpineLighting({renderer,scene,lamps,light,env,camp,tent,ground:terrain,meadow:blades,pine})
  function frame(camera,target,angle){
   const a=camera.aspect,phone=a<.87
   if(angle===7){
-   camera.position.set(phone?-.34:.13,phone?1.94:1.79,phone?9.15:8.46)
-   target.set(phone?-.54:0,phone?2.98:2.43,0);camera.fov=phone?76:57
+   camera.position.set(phone?-.18:.13,phone?2.47:1.79,phone?11.46:8.46)
+   target.set(phone?-.23:0,phone?2.91:2.62,0);camera.fov=phone?80:57
   }else if(angle===8){
-   camera.position.copy(tent.localToWorld(V(0,.87,.35)))
-   target.copy(tent.localToWorld(V(0,1.11,4)));camera.fov=phone?87:76
+   camera.position.copy(tent.localToWorld(V(-.025,.735,.593)))
+   target.copy(tent.localToWorld(V(.086,phone?.96:1.209,4)));camera.fov=phone?95:82
   }else if(angle===9){
-   camera.position.set(-3,6.65,-9.47);target.set(-9.6,5.78,-17);camera.fov=phone?72:53
+   camera.position.set(-3,6.65,-9.47);target.set(-8.5,6.06,-17);camera.fov=phone?72:53
   }else{
    camera.position.set(0,2.27,-5);target.set(.5,10,-15);camera.fov=phone?86:76
   }
@@ -443,12 +480,15 @@ export function createSummit({env,common,sky,skyHeader,skyWeather,group,batch,pa
  function update(t,dt,camera,quality){
   // Each randomly positioned blade uses nine indices. Draw a stable subset on battery saver.
   grass.setDrawRange(0,quality===0?9*Math.floor(grass.index.count/18):grass.index.count)
-  lamps.forEach((l,i)=>{
-   const source=lights[i];l.color.copy(source.color);l.intensity=source.intensity;l.position.copy(source.position)
-   if(l.groundColor)l.groundColor.copy(source.groundColor)
-  })
+  lighting.update(quality,state.fire)
   const night=env.night.value,cloud=env.cloud.value
-  pine.color.copy(forestMat.color).multiplyScalar(1.3+.74*night)
+  pine.color.setRGB(1.38,1.42,1.31)
+  pine.emissive.setRGB(.031,.062,.065).multiplyScalar(.66-.49*night)
+  fabric.emissiveIntensity=.116+.39*env.dusk.value+.92*night
+  inner.emissiveIntensity=.17+.38*env.dusk.value+.72*night
+  lampLight.intensity=.85+night*1.96+.72*env.dusk.value
+  stoolLight.intensity=.43+night*1.38+.64*env.dusk.value
+  haloMat.opacity=.14+.53*night+.31*env.dusk.value
   aurora.value+=(+state.aurora-aurora.value)*(1-exp(-dt*2.4))
   if(t>=next&&night>.44&&cloud<.3)shoot(t,camera,false)
   for(const {m,start,origin,motion} of meteors){
@@ -460,12 +500,13 @@ export function createSummit({env,common,sky,skyHeader,skyWeather,group,batch,pa
   }
   flames.visible=state.fire
   const pulse=1+.09*sin(t*15)+.074*cos(t*11)+.04*cos(t*23)
-  light.intensity=(5.1+night*4.6)*pulse;warm.opacity=(.31+night*.3)*pulse
+  embers(pulse)
+  light.intensity=(3.2+night*4.88)*pulse;warm.opacity=(.26+night*.28)*pulse
   for(let i=0;i<40;i++){
    const d=(t*(.38+.13*sin(i))+i*.318)%1
    xyz.setXYZ(i,.21*sin(i*23+3*d)+d*d*.46,.4+1.52*d,.22*cos(i*27+d*5))
   }
   xyz.needsUpdate=true
  }
- return {scene,state,frame,update,sheltered,shoot}
+ return {scene,state,frame,update,sheltered,shoot,release:lighting.release}
 }
