@@ -1,3 +1,4 @@
+import {wheelLighting, lakeShadow, aerialLayer, lens} from './lighting.js'
 import {random, timber, spruce, bouquet} from './detail.js'
 import {createSea} from './sea.js'
 import seaCover from './covers/sea.jpg'
@@ -23,7 +24,7 @@ float hash(vec2 p){vec3 p3=fract(p.xyx*.1031);p3+=dot(p3,p3.yzx+33.33);return fr
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 float fb(vec2 p){return .54*n(p)+.26*n(p*2.1)+.13*n(p*4.4)+.07*n(p*9.6);}
 `
-const env={time:{value:0},sun:{value:V()},topC:{value:C()},midC:{value:C()},rim:{value:C()},cloud:{value:0},night:{value:0},dusk:{value:0}}
+const env={park:{value:0},time:{value:0},sun:{value:V()},topC:{value:C()},midC:{value:C()},rim:{value:C()},cloud:{value:0},night:{value:0},dusk:{value:0}}
 // Painted cloud mask wrapped around the sky. The R channel records edge lighting.
 function paint(w,h,fn,linear=false){
  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h
@@ -60,6 +61,7 @@ varying vec3 pos;
 uniform vec3 topC,midC,rim,sun;
 uniform float night,time,cloud,dusk;
 uniform sampler2D puffs;
+uniform float park;
 `
 const skyWeather=`
  float lunar=length(d-moon);
@@ -78,6 +80,8 @@ const skyWeather=`
  float h=fb(uv*.6+.52*fb(uv*1.7));
  vec2 cu=vec2(atan(d.x,-d.z)*.159155+.50+time*.00055,asin(min(1.,y))*1.27);
  vec2 warp=vec2(fb(cu*vec2(160.,21.)),fb(cu*vec2(380.,59.)))-.5;
+ // Use continuous noise across the back meridian viewed through the gondola.
+ if(park>.5)warp=vec2(fb(d.xy*vec2(25.,27.)+d.z*9.),fb(d.xy*vec2(63.,72.)-d.z*16.))-.5;
  cu+=warp*vec2(.0068,.041);
  vec4 puff=texture2D(puffs,cu);
  float cover=smoothstep(.085,.93,puff.a)*(1.-smoothstep(.69,.94,cu.y));
@@ -87,6 +91,33 @@ const skyWeather=`
  vec3 cc=mix(shade,lit,clamp(.23+.58*edge+.25*(1.-puff.a)+.64*(h-.39)+.53*warp.x,0.,1.));
  cc=mix(cc,vec3(.033,.05,.11)*(.5+puff.r),night);
  cc+=vec3(.22,.12,.07)*dusk*edge;cc+=tint*(1.-night)*.53*dusk*exp(-dist*4.);
+ if(park>.5){
+  // A second bank of cumulus below the high drifting cloudlets.
+  vec2 lowUV=vec2(cu.x+.185+time*.00013,cu.y*1.07+.045);
+  vec4 bank=texture2D(puffs,lowUV);
+  float body=smoothstep(.15,.97,bank.a)*(1.-smoothstep(.21,.49,lowUV.y));
+  float silver=1.-texture2D(puffs,lowUV+vec2(.003,.026)).a;
+  float ray=pow(max(0.,dot(d,sun)),5.);
+  float golden=dusk*(1.-night);
+  vec3 cloudShadow=mix(vec3(.51,.67,.9),vec3(.72,.39,.52),golden);
+  vec3 sunny=mix(vec3(1.,.992,.96),vec3(1.22,.86,.56),golden);
+  vec3 cotton=mix(cloudShadow,sunny,clamp(.07+.51*bank.r+.55*silver+.55*(h-.34)+ray*.35,0.,1.));
+  cotton=mix(cotton,vec3(.027,.038,.097)*(.62+bank.r),night);
+  col=mix(col,cotton,body*smoothstep(.014,.114,y)*(.76-.64*night));
+  col+=vec3(.46,.22,.088)*golden*vis*exp(-dist*6.)*(.27+.57*h);
+  col+=vec3(.072,.08,.14)*night*exp(-lunar*6.);
+  // A few diffraction stars in angular coordinates, anchored to the sky.
+  vec2 starCell=d.xy*vec2(18.,16.);
+  vec2 posCell=floor(starCell);
+  vec2 glint=abs(fract(starCell)-.15-.7*vec2(hash(posCell),hash(posCell+9.)));
+  float seed=hash(posCell+1.31);
+  float core=exp(-length(glint)*49.);
+  float rays=exp(-min(glint.x,glint.y)*186.-max(glint.x,glint.y)*11.);
+  float sparkle=step(.876,seed)*(.6+.4*sin(1.8*time+713.*seed))*smoothstep(.05,.17,y);
+  col+=sparkle*(.9*core+.81*rays)*vec3(1.,.82,.48)*(.84*dusk+.62*night);
+
+  cc=mix(cc,cotton,.22);
+ }
  col=mix(col,cc,cover*(.85-night*nightCover)*smoothstep(.005,.126,y));
  col=mix(col,lit,h*h*.23*(1.-night));
  col=mix(col,vec3(1.85,1.48,1.08),vis*(1.-smoothstep(.018,.0195,dist)));
@@ -101,22 +132,29 @@ varying vec3 pos;void main(){pos=position;gl_Position=projectionMatrix*modelView
  float dist=length(d-sun);
  vec3 col=mix(rim,midC,smoothstep(-.02,.22,y));
  col=mix(col,topC,smoothstep(.12,.41,y));
+ if(park>.5){
+  float glow=dusk*(1.-night)*(1.-cloud);
+  vec3 pastel=mix(vec3(1.,.76,.48),vec3(.91,.478,.56),smoothstep(-.04,.142,y));
+  pastel=mix(pastel,vec3(.195,.295,.608),smoothstep(.054,.241,y));
+  col=mix(col,pastel,glow*.88);
+ }
  vec2 uv=d.xz/(y+.085)*vec2(1.4,2.1)+vec2(.01*time,2.);
  float neb=fb(d.xy*12.+d.z*4.);
  float band=abs(d.x-.95*d.y-.86*d.z+.115*(neb-.5));
  float dens=exp(-band*11.)*(.26+neb*neb*2.);
- col+=vec3(.097,.104,.21)*dens*night*fb(d.xy*74.);
+ col+=vec3(.097,.104,.21)*dens*night*(1.+.71*park)*fb(d.xy*74.);
  vec2 starUV=d.xz/(y+1.)*360.;
  float id=hash(floor(starUV));
  float st=1.-smoothstep(.0,.1+.22*id,length(fract(starUV)-.5));
- col+=step(.954-dens*.077,id)*night*st*(.62+.38*sin(time*1.8+id*3432.))*vec3(1.,.95,.85);
+ col+=step(.954-dens*.077,id)*night*st*smoothstep(.004,.065,y)*(.62+.38*sin(time*1.8+id*3432.))*vec3(1.,.95,.85);
 `+skyWeather}))
 sky.renderOrder=-100;scene.add(sky)
 
 const water=new Reflector(new T.PlaneGeometry(700,700),{textureWidth:900,textureHeight:610,multisample:0,shader:{
 uniforms:{...Reflector.ReflectorShader.uniforms,time:{value:0},storm:{value:0},sunDir:{value:V()},power:{value:0}},
 vertexShader:`uniform mat4 textureMatrix; varying vec4 ref; varying vec3 world;void main(){ref=textureMatrix*vec4(position,1.);world=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-fragmentShader:common+`
+fragmentShader:common+lakeShadow+`
+uniform float park,night,dusk,cloud;uniform vec3 rim;
 varying vec4 ref;varying vec3 world;
 uniform sampler2D tDiffuse;uniform float time,storm,power;uniform vec3 sunDir;uniform vec3 color;
 void main(){
@@ -133,12 +171,37 @@ float s=(1.+storm)*clamp(30./D,.23,1.5);
 uv+=vec2((g-r)*.005,wave*.021)*s;
 vec3 c=texture2D(tDiffuse,uv).rgb*.56+.22*(texture2D(tDiffuse,uv+vec2(0.,.003*s)).rgb+texture2D(tDiffuse,uv-vec2(0.,.003*s)).rgb);
 float a=clamp(cameraPosition.y/D*1.7,.14,.71);
+if(park>.5)a*=.83;
 c=mix(c*vec3(.84,.91,.98),color*(.94+wave*.22),a);
 vec3 eye=normalize(world-cameraPosition);
 vec3 beam=reflect(eye,vec3(0.,1.,0.));
 float hot=pow(max(0.,dot(beam,sunDir)),84.);
 c+=vec3(1.,.65,.32)*hot*power*(.045+1.8*smoothstep(.21,.73,wave));
 c+=smoothstep(.57,.91,wave)*(.13+c)*.71;
+if(park>.5){
+ float shade=pierShade(world,wave)*(.48+.52*smoothstep(.03,.34,cameraPosition.y/D));
+ float under=1.-smoothstep(.0,2.1,length(max(abs(p)-vec2(10.8,4.4),vec2(0.))));
+ c*=1.-shade*vec3(1.,.83,.61);
+ // Broken shafts of reflected light between the lamp posts and the observer.
+ vec2 sight=normalize(cameraPosition.xz-p);
+ float pool=0.;
+ if(p.y>3.)for(int i=0;i<4;i++){
+  float lampX=(i==0?-10.95:(i==1?-5.85:(i==2?5.85:10.95)));
+  vec2 delta=p-vec2(lampX,4.65);
+  float along=dot(delta,sight),side=abs(dot(delta,vec2(sight.y,-sight.x))+.5*wave);
+  pool+=exp(-side*2.43-abs(along)*.234)*smoothstep(-.2,1.,along);
+ }
+ c+=vec3(1.,.54,.21)*pool*(.046+.51*night+.148*dusk)*(.06+smoothstep(.24,.69,wave+.26*r));
+
+ c*=1.-under*.42;
+ float stripe=pow(max(0.,dot(beam,sunDir)),140.);
+ float moonlit=pow(max(0.,dot(beam,normalize(vec3(-.82,.205,-.84)))),110.);
+ float glitter=smoothstep(.19,.73,wave+.34*n(k*vec2(14.,3.)+time*.55));
+ c+=vec3(1.,.69,.29)*stripe*glitter*(.84+1.12*dusk)*power*(1.-shade);
+ c+=vec3(.35,.51,.93)*moonlit*night*(1.-cloud)*(.04+.68*glitter);
+ float fog=(1.-exp(-max(0.,D-34.)*(.008+.012*cloud)))*(.36+.23*cloud);
+ c=mix(c,rim,fog);
+}
 if(storm>.015){
  vec2 grid=p*1.41;
  float t=fract(time*1.62+hash(floor(grid)));
@@ -148,6 +211,7 @@ if(storm>.015){
 gl_FragColor=vec4(c,1.);
 #include <colorspace_fragment>
 }`}})
+for(let name of ['park','night','dusk','cloud','rim'])water.material.uniforms[name]=env[name]
 water.rotation.x=-pi/2;scene.add(water)
 let reflectedAt=-100
 const drawReflection=water.onBeforeRender
@@ -189,6 +253,7 @@ for(let j=0;j<4;j++){
  rock.push(b,b*.99,b*1.028)
  }
  geo.setAttribute('color',new T.Float32BufferAttribute(rock,3))
+ aerialLayer(mat,j,env,common)
  scene.add(new T.Mesh(geo,mat));hills.push(mat)
 }
 // Batch repeated shapes. Only the axle and suspended cabins change transforms.
@@ -334,6 +399,38 @@ const frost={value:0}
 for(let material of [solid,woodFinish]){
  material.onBeforeCompile=shader=>{
  shader.uniforms.frost=frost
+ for(const name of ['park','dusk','night','cloud','sun'])shader.uniforms[name]=env[name]
+ shader.vertexShader='varying vec3 lampPos;\n'+shader.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
+  lampPos=mvPosition.xyz*mat3(viewMatrix)+cameraPosition;`)
+ shader.fragmentShader='varying vec3 lampPos;uniform float park,dusk,night,cloud;uniform vec3 sun;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+  if(park>.5){
+   vec3 N=normal*mat3(viewMatrix);
+   vec3 E=normalize(cameraPosition-lampPos);
+   float edge=pow(1.-abs(clamp(dot(E,N),-1.,1.)),3.);
+   float backlight=max(0.,dot(sun,-E));
+   vec3 rimColor=mix(vec3(.42,.51,.69),vec3(1.,.6,.39),dusk);
+   outgoingLight+=rimColor*edge*(.056+.29*backlight)*(1.-cloud*.8)*(1.-.59*night);
+   // Soft light leaking from the rim, including onto the suspended carriages.
+   float wheelR=length(lampPos.xy-vec2(0.,11.52));
+   float dial=abs(wheelR-8.);
+   vec3 p=abs(lampPos);
+   if(p.z<2.64){
+    float rimLight=(1.-smoothstep(.02,1.4,dial))*(1.-smoothstep(1.,2.64,p.z));
+    float spokeLight=1.-smoothstep(.4,4.6,wheelR);
+    outgoingLight+=vec3(1.,.51,.24)*(rimLight+.63*spokeLight)*(.17*dusk+.29*night)*(.32+diffuseColor.rgb);
+   }
+   float dx=min(abs(p.x-10.95),abs(p.x-5.85));
+   vec3 diff=vec3(dx,p.y-4.37,p.z-4.65);
+   float gleam=1./(1.+dot(diff,diff)*1.74);
+   if(p.z>8.7&&p.z<41.){
+    vec3 post=vec3(p.x-2.075,p.y-1.82,mod(p.z-8.86,6.4)-3.2);
+    gleam+=.63/(1.+dot(post,post)*4.);
+   }
+   vec3 kiosk=lampPos-vec3(8.53,3.28,3.51);
+   gleam+=.54/(1.+dot(kiosk,kiosk));
+   outgoingLight+=vec3(1.,.45,.14)*gleam*(.89*night+.31*dusk)*(.43+diffuseColor.rgb);
+  }
+  #include <opaque_fragment>`)
  shader.vertexShader='varying float frostUp;\n'+shader.vertexShader.replace('#include <defaultnormal_vertex>',`#include <defaultnormal_vertex>
  frostUp=dot(normalize(transformedNormal),viewMatrix[1].xyz);`)
  shader.fragmentShader='uniform float frost;varying float frostUp;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
@@ -385,11 +482,28 @@ const podShell=new T.LatheGeometry([[.46,-1.91],[.58,-1.86],[.735,-1.58],[.765,-
 const dome=new T.LatheGeometry([[.81,-.36],[.8,-.305],[.62,-.175],[.18,-.095],[.12,-.042]].map(p=>new T.Vector2(...p)),16)
 const trim=new T.TorusGeometry(1,.043,5,20),horizontal=new T.Quaternion().setFromAxisAngle(V(1,0,0),pi/2)
 const opal=new T.MeshPhongMaterial({emissive:0x131c29,color:0x97bed4,transparent:true,opacity:.49,shininess:55,depthWrite:false})
+// Catch the sky along curved glass and warm the lower panes from inside.
+opal.onBeforeCompile=shader=>{
+ for(const k of ['park','night','dusk','cloud','midC','rim'])shader.uniforms[k]=env[k]
+ shader.fragmentShader='uniform float park,night,dusk,cloud;uniform vec3 midC,rim;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+  if(park>.5){
+   vec3 eye=normalize(vViewPosition);
+   float edge=pow(1.-abs(dot(eye,normal)),2.);
+   vec3 direction=reflect(-eye,normal)*mat3(viewMatrix);
+   float h=smoothstep(-.12,.57,direction.y);
+   vec3 reflection=mix(rim,midC,h)*(.46+.53*h);
+   outgoingLight=mix(outgoingLight,reflection,.31+.55*edge);
+   outgoingLight+=vec3(1.,.63,.26)*(.08*dusk+.39*night)*(1.-h);
+   outgoingLight+=vec3(.37,.59,.86)*edge*(1.-.67*night);
+   diffuseColor.a=.64+.24*edge;
+  }
+  #include <opaque_fragment>`)
+}
 const cabinSet=group(scene)
 {
  const {line,orb,light,add,done}=batch(cabinSet)
  const makeRing=(r,h,c)=>add(trim,c,0,h,0,r,r,r,horizontal)
- const colors=[0xff939c,0x87e6d4,0xffdf87,0xd4acff]
+ const colors=[0xffa7b1,0x93f3e2,0xffe098,0xe3baff]
  const enamel=new T.MeshPhongMaterial({specular:0xfab090,shininess:39,emissive:0x321520})
  for(let i=0;i<16;i++){
  const col=colors[i%4]
@@ -807,9 +921,11 @@ const dropsGlass=new T.Mesh(new T.CylinderGeometry(.926,.926,.975,48,1,true),new
 interior.add(dropsGlass);dropsGlass.layers.set(1)
 const balloonTex=paint(128,192,(c,w,h)=>{
  let g=c.createRadialGradient(64,99,8,64,99,64)
- g.addColorStop(0,'#fffda3');g.addColorStop(.36,'#ff932cbb');g.addColorStop(1,'#ff660000')
+ g.addColorStop(0,'#ffe795');g.addColorStop(.36,'#ff9a2d63');g.addColorStop(1,'#ff660000')
  c.fillStyle=g;c.fillRect(0,26,w,138)
- c.fillStyle='#ffbe65';c.beginPath();c.moveTo(48,110);c.lineTo(43,76);c.quadraticCurveTo(64,67,85,76);c.lineTo(80,110);c.closePath();c.fill()
+ let paper=c.createLinearGradient(42,78,85,113)
+ for(let [u,col] of [[0,'#ed7845'],[.47,'#ffbc63'],[.74,'#fff197'],[1,'#eb732f']])paper.addColorStop(u,col)
+ c.fillStyle=paper;c.beginPath();c.moveTo(48,110);c.lineTo(43,76);c.quadraticCurveTo(64,61,85,76);c.lineTo(80,110);c.closePath();c.fill()
  c.fillStyle='#fff6b3';c.beginPath();c.ellipse(64,109,16,5,0,0,ta);c.fill()
 })
 const floating=new T.SpriteMaterial({map:balloonTex,depthWrite:false,transparent:true,fog:false})
@@ -826,7 +942,7 @@ function atmosphere(){
  for(let {sprite,start,a} of skyLights){
  const h=(start+.255*elapsed)%27
  sprite.position.set(46*sin(a)+sin(elapsed*.17+a)*1.4,1+h,46*cos(a))
- let size=(2.09+.45*cos(8*a))*clamp(h/3)*clamp((27-h)/4)
+ let size=((angle<3?3.34:2.09)+.45*cos(8*a))*clamp(h/3)*clamp((27-h)/4)
  sprite.scale.set(size,size*1.5,1)
  }
  starFlies.m.material.opacity=clamp(v+.46*d)*(1-cloud)
@@ -885,8 +1001,30 @@ function skyTime(dt){
  windows.color.setScalar(.31+night*.97+dusk*.47);bulbs.color.setScalar(.77+night*.8+dusk*.38);glow.uniforms.power.value=.245+night*.81+dusk*.42
  scene.fog.color.copy(rim);scene.fog.density=.0025+.0105*cloud
  hills.forEach((mat,j)=>mat.color.copy(C([0x927698,0x716b98,0x4a6488,0x284262][j]).multiplyScalar(1-night*.89)).lerp(rim,[.57,.34,.18,.052][j]+.23*cloud))
+ const park=angle<3
+ env.park.value=Number(park)
+ if(park){
+  const golden=dusk*(1-cloud)
+  key.color.lerp(C(0xffc48b),golden*.85)
+  bounce.color.copy(C(0xfff3ef).lerp(C(0xffe1bd),golden).lerp(C(0xb6bdff),night))
+  bounce.intensity=(.96+.38*golden-.32*night)*(1-.24*cloud)
+  hemi.intensity=1.24+.22*cloud-.49*night
+  hemi.color.copy(C(0xbcdcff).lerp(C(0xefdbff),golden).lerp(C(0x828ecc),night))
+  hemi.groundColor.copy(C(0xbb849a).lerp(C(0x433867),night))
+  scene.fog.color.copy(mid).lerp(rim,.46).lerp(C(0x353864),night*.68)
+  scene.fog.density=.0043+.0014*golden+.009*cloud
+  forestMat.color.lerp(C(0xffdfbd),golden*.56)
+  warmth.opacity=.09+.18*golden+.5*night
+  archLights.intensity=2+golden*3.5+10*night
+  glow.uniforms.power.value=.19+.41*golden+.9*night
+  bulbs.color.setRGB(.77+.51*dusk+1.47*night,.69+.44*dusk+.63*night,.58+.28*dusk+.31*night)
+  opal.emissive.copy(C(0x111837)).lerp(C(0xffba61),.41*night+.17*golden)
+ }
+ lightPark(angle,quality,elapsed,hour,dusk,night,cloud,spin)
  let u=water.material.uniforms;u.color.value.copy(col(4,0x465e7c));u.time.value=elapsed;u.storm.value=wet;u.sunDir.value.copy(sun);u.power.value=(1-cloud)*(1-night*.9)
 }
+const finishPark=lens(renderer,env)
+const lightPark=wheelLighting(renderer,scene,key,water,[base,wheel,cabinSet,approach],[surface,interior])
 const cabin=createCabin({scene,group,batch,paint,V,solid,shineMap,dropsGlass,common,env,forestMat,pinePlane})
 let summit,sea
 const paths={
@@ -972,6 +1110,7 @@ function select(i){
  }
  const area=areaOf(i),home=area===1,peak=area===2,ocean=area===3
  if(areaOf(angle)!==area)bursts=[]
+ if(peak||ocean)key.visible=true
  if(peak&&!summit)summit=createSummit({env,common,sky,skyHeader,skyWeather,group,batch,paint,shineMap,forestMat,pinePlane,V,C,lights:[hemi,key,bounce],solid,frost})
  if(ocean&&!sea)sea=createSea({env,common,sky,group,batch,paint,shineMap,V,C,lights:[hemi,key,bounce]})
  if(ocean)updateSea()
@@ -1193,5 +1332,6 @@ renderer.setAnimationLoop(()=>{
  if(angle<7&&elapsed>next&&(hour>17||hour<2)&&weather===0){burst();next=elapsed+14+Math.random()*15}
  effects(elapsed,angle>=13?0:wet,angle>=13?0:ice)
  renderer.render(angle>=11?sea.scene:angle>=7?summit.scene:scene,camera)
+ finishPark(angle<3&&quality>0)
  if(firstFrame){firstFrame=false;requestAnimationFrame(resetTimer)}
 })
