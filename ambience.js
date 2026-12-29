@@ -100,8 +100,10 @@ export function setupAmbience(){
   const indoors=angle===3||angle===4
   const outside=indoors?(cabin.open?.84:.27):1
   const dive=angle===13||angle===14
-  filter.frequency.setTargetAtTime(dive?530:20000,audio.currentTime,.23)
-  const levels=angle>=15?[
+  filter.frequency.setTargetAtTime(dive?530:angle>=19&&angle<22?1400:20000,audio.currentTime,.23)
+  const levels=angle>=19?[
+   0,angle===22?.46:.095+.087*Number(cabin.running),wet*(angle===22?.88:.48),0,0,0
+  ]:angle>=15?[
    0,[.07,.31,.55][cabin.wind]+.13*wet+.1*snow,
    wet*.9,(.05+.44*night)*(1-wet)*(1-snow),0,0
   ]:angle>=11?[

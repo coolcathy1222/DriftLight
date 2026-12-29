@@ -121,7 +121,7 @@ footer{padding-bottom:max(env(safe-area-inset-bottom),clamp(14px,1.9vw,30px))}
 @media(max-width:413px){#show svg{display:none}#show{padding:0 7px;font-size:12px}}
 @media(max-width:340px){header{padding-left:6px;padding-right:6px}#places b{letter-spacing:2px}#places{gap:0}.row{gap:3px}#show{padding:0 4px}.row .icon{width:31px}}
 #places b{letter-spacing:.13em;font-size:16px}
-#scenes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:min(704px,calc(100vw - 28px));padding:11px}
+#scenes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));width:min(836px,calc(100vw - 28px));padding:11px}
 #scenes strong{grid-column:1/-1;letter-spacing:.12em;font-weight:500;padding:2px 3px 4px;color:#ffe7bf}
 #scenes strong span{margin-left:6px;letter-spacing:.17em;font:13px Georgia;letter-spacing:.15em}
 #scenes button{width:100%;padding:10px 2px;background-repeat:no-repeat}
@@ -136,7 +136,7 @@ footer{padding-bottom:max(env(safe-area-inset-bottom),clamp(14px,1.9vw,30px))}
 @media(max-height:520px) and (min-width:541px){
  #actions.alpine button{font-size:11px;padding:0 6px;min-height:32px;gap:3px}
 }
-@media(max-width:585px){#scenes button:last-child{grid-column:1/-1}#scenes{grid-template-columns:repeat(2,minmax(0,1fr));max-height:calc(100dvh - 90px);overflow:auto}#scenes button{height:95px}}
+@media(max-width:585px){#scenes{grid-template-columns:repeat(2,minmax(0,1fr));max-height:calc(100dvh - 90px);overflow:auto}#scenes button{height:95px}}
 @media(max-height:430px){#scenes button{height:clamp(44px,calc((100dvh - 168px)/3),74px)}}
 </style>
 <canvas id="view"></canvas>

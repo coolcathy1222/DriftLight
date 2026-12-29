@@ -1,3 +1,5 @@
+import {createLift} from './lift.js'
+import liftCover from './covers/lift.jpg'
 import {createMeadow} from './meadow.js'
 import meadowCover from './covers/meadow.jpg'
 import {waterfront} from './waterfront.js'
@@ -841,7 +843,11 @@ function burst(){
  let f=camera.getWorldDirection(V());f.y=0;f.normalize()
  let q=V(-f.z,0,f.x)
  let center=camera.position.clone().addScaledVector(f,68).addScaledVector(q,(Math.random()*.35-.79)*(angle===1?min(57,62*camera.aspect):min(32,25*camera.aspect)));center.y+=angle===1?29:angle===2?4:6+5*Math.random()
- if(angle===4)center=cabin.world(14,13,-49)
+ if(angle>=19){
+  center=camera.position.clone().addScaledVector(f,61).addScaledVector(q,(Math.random()-.5)*Math.min(54,38*camera.aspect))
+  center.y+=angle===22?-9:9+Math.random()*7
+ }
+ else if(angle===4)center=cabin.world(14,13,-49)
  else if(angle>=3)center.y+=angle===6?13:9
  let col=C([0xffbc5b,0xff86bb,0x76e5ff,0xffdf9f][Math.floor(Math.random()*4)])
  let dots=Array.from({length:93},()=>V().randomDirection().multiplyScalar(6.1+Math.random()*3.1))
@@ -855,6 +861,7 @@ function effects(t,wet,ice){
  let [x,y,z,v]=drops[i],h=(y-t*v*(b?13:1.25))%28
  h=(h+28)%28;x+=camera.position.x+(b?h*.16:sin(t*v+i));z+=camera.position.z
  let yy=h+max(0,camera.position.y-14)
+ if(angle>=19&&angle<22&&Math.abs(x)<2&&Math.abs(z)<2)yy=-8
  if(angle>=3&&angle<11&&(angle>=7?summit:cabin).sheltered(x,yy,z))yy=-6
  if(b){o.p.setXYZ(i*2,x,yy,z);o.p.setXYZ(i*2+1,x+.072,yy+.46,z)}else o.p.setXYZ(i,x,yy,z)
  }
@@ -1030,8 +1037,12 @@ function skyTime(dt){
 const finishPark=lens(renderer,env)
 const cabin=createCabin({scene,group,batch,paint,V,solid,shineMap,dropsGlass,common,env,forestMat,pinePlane})
 const lightPark=wheelLighting(renderer,scene,key,water,[base,wheel,cabinSet,approach,town,cabin.root],[surface,interior])
-let summit,sea,meadow
+let summit,sea,meadow,lift
 const paths={
+speed:'M2 17a10 10 0 1 1 20 0M12 14l5-6M10 15a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+lift:'M3 21V6h18v15Zm9-15v15M8 3l2-2 2 2m2-2 2 2 2-2',
+flip:'M6 20V4L2 8m4-4 4 4m8-4v16l-4-4m4 4 4-4',
+roof:'M2 20h20M4 20V8h16v12M2 8l10-5 10 5M9 20v-7h6v7',
 flower:'M12 12C1 3 16-3 12 12C20-1 29 13 12 12C27 16 15 26 12 12C10 26-2 16 12 12C-5 12 4 0 12 12ZM12 12V22M12 21Q14 16 20 17Q18 22 12 21',
 fly:'M8 9C5 7 2 7 2 10s4 4 8 1m6-2c3-2 6-2 6 1s-4 4-8 1M9 8a3 3 0 1 1 6 0v6a3 3 0 1 1-6 0zM9 12h6M12 20v2M6 17l-2 2m14-2 2 2',
 wind:'M3 8h10a3 3 0 1 0-3-3M2 12h17a2 2 0 1 0-2-2M5 16h9a3 3 0 1 1-3 3',
@@ -1070,15 +1081,15 @@ const labels=['晴天','阴天','下雨','下雪','随机天气'],glyph=['sun','
 const pointers=new Map();let quality=1,zoom=1
 let angle=0,yaw=0,pitch=0,gy=0,gp=0,speed=1,drag=null,spin=0
 function addButton(parent,txt,ic,fn){let b=document.createElement('button');b.innerHTML=icon(ic)+txt;b.onclick=fn;$(parent).append(b);return b}
-const names=['星湾摩天轮','湖边木屋','山顶星空','果冻海','萤火花海'],routes=['','#cabin','#summit','#sea','#meadow']
-const areaOf=i=>i>=15?4:i>=11?3:i>=7?2:i>=3?1:0
+const names=['星湾摩天轮','湖边木屋','山顶星空','果冻海','萤火花海','观光电梯'],routes=['','#cabin','#summit','#sea','#meadow','#lift']
+const areaOf=i=>i>=19?5:i>=15?4:i>=11?3:i>=7?2:i>=3?1:0
 const route=()=>max(0,routes.indexOf(location.hash))
-const locations=['湖岸','栈桥','吊舱','窗边','壁炉','阳台','码头','营地','帐篷','云海','仰望','浅滩','小船','珊瑚','水母','花径','花丛','风车','萤火林'].map((s,i)=>addButton('angles',s,['lake','pier','pod','window','fire','porch','pier','fire','tent','cloud','shoot','wave','boat','fish','jelly','flower','wind','mill','fly'][i],()=>select(i)))
-const memory=[0,3,7,11,15]
+const locations=['湖岸','栈桥','吊舱','窗边','壁炉','阳台','码头','营地','帐篷','云海','仰望','浅滩','小船','珊瑚','水母','花径','花丛','风车','萤火林','轿厢','贴窗','转角','天台'].map((s,i)=>addButton('angles',s,['lake','pier','pod','window','fire','porch','pier','fire','tent','cloud','shoot','wave','boat','fish','jelly','flower','wind','mill','fly','lift','window','pier','roof'][i],()=>select(i)))
+const memory=[0,3,7,11,15,19]
 const sceneCards=names.map((name,i)=>{
- const button=addButton('scenes',name,['pod','window','tent','wave','flower'][i],()=>{select(memory[i]);closeMenus();try{history.replaceState(null,'',location.pathname+location.search+routes[i])}catch{}})
- button.id=['toWheel','toCabin','toSummit','toSea','toMeadow'][i]
- button.style.backgroundImage='linear-gradient(transparent 27%, #0d142aaa 80%, #11162aca),url('+[wheelCover,cabinCover,summitCover,seaCover,meadowCover][i]+')'
+ const button=addButton('scenes',name,['pod','window','tent','wave','flower','lift'][i],()=>{select(memory[i]);closeMenus();try{history.replaceState(null,'',location.pathname+location.search+routes[i])}catch{}})
+ button.id=['toWheel','toCabin','toSummit','toSea','toMeadow','toLift'][i]
+ button.style.backgroundImage='linear-gradient(transparent 27%, #0d142aaa 80%, #11162aca),url('+[wheelCover,cabinCover,summitCover,seaCover,meadowCover,liftCover][i]+')'
  return button
 })
 const controls=[['open','window','推开窗','关上窗'],['fire','fire','生火','熄火'],['lamps','lamp','开灯','关灯']].map(([key,ic,off,on])=>{
@@ -1127,11 +1138,26 @@ function meadowUI(){
  insects.setAttribute('aria-pressed',meadow.state.flies)
  insects.title='切换萤火虫 · 白天会跳到傍晚'
 }
+const stopLift=addButton('actions','','lift',()=>{lift.state.running=!lift.state.running;liftUI()})
+const turnLift=addButton('actions','换向','flip',()=>{lift.reverse();liftUI()})
+const speedLift=addButton('actions','','speed',()=>{const s=lift.state;s.speed=s.speed===1?2:s.speed===2?.5:1;liftUI()})
+let liftLabel=''
+function liftUI(){
+ const {level,dir,running,speed}=lift.state
+ const label=(running?'停靠':'继续')+' '+level+'F'
+ if(label===liftLabel&&speedLift.textContent===speed+'×'&&turnLift.dataset.dir===String(dir))return
+ liftLabel=label
+ stopLift.innerHTML=icon('lift')+label
+ stopLift.setAttribute('aria-pressed',String(!running))
+ turnLift.dataset.dir=dir;turnLift.innerHTML=icon('flip')+(dir>0?'下行':'上行')
+ speedLift.innerHTML=icon('speed')+speed+'×'
+ speedLift.title='切换电梯速度'
+}
 function select(i){
  if(i!==angle && !matchMedia('(prefers-reduced-motion: reduce)').matches){
   $('view').animate([{opacity:.4},{opacity:1}],{duration:370,easing:'ease-out'})
  }
- const area=areaOf(i),home=area===1,peak=area===2,ocean=area===3,field=area===4
+ const area=areaOf(i),home=area===1,peak=area===2,ocean=area===3,field=area===4,high=area===5
  if(areaOf(angle)!==area)bursts=[]
  if(peak||ocean)key.visible=true
  if(!peak&&summit)summit.release()
@@ -1139,6 +1165,11 @@ function select(i){
  if(!ocean&&sea)sea.release()
  if(ocean&&!sea)sea=createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,C,lights:[hemi,key,bounce]})
  if(ocean)updateSea()
+ if(!high&&lift)lift.release()
+ if(high&&!lift)lift=createLift({env,sky,paint,V,C,group,batch,common})
+ stopLift.hidden=turnLift.hidden=speedLift.hidden=!high||i===22
+ sparks.m.material.size=high?.205:.121
+ if(high)liftUI()
  if(!field&&meadow)meadow.release()
  if(field&&!meadow)meadow=createMeadow({renderer,env,common,sky,group,batch,paint,forestMat,pinePlane,V,C,frost})
  breeze.hidden=insects.hidden=golden.hidden=!field
@@ -1148,8 +1179,8 @@ function select(i){
  daylight.hidden=glowNight.hidden=!ocean
  $('actions').classList.toggle('alpine',area>=2)
  if(peak)mountainUI()
- for(let o of [rain.m,snow.m]){
-  const parent=field?meadow.scene:peak?summit.scene:ocean?sea.scene:scene
+ for(let o of [rain.m,snow.m,sparks.m]){
+  const parent=high?lift.scene:field?meadow.scene:peak?summit.scene:ocean?sea.scene:scene
   if(o.parent!==parent)parent.add(o)
  }
  $('rideSettings').hidden=area>=2
@@ -1163,7 +1194,7 @@ function select(i){
  $('place').textContent=names[area]
  document.title='栖光漫游 Driftlight · '+names[area]
  sceneCards.forEach((e,k)=>e.setAttribute('aria-pressed',k===area))
- $('actions').hidden=area===0
+ $('actions').hidden=area===0||i===22
  controls[0].hidden=!home||i>4
  controls[1].hidden=!home||i>4
  $('hint').hidden=area!==0
@@ -1176,6 +1207,7 @@ function select(i){
 if(route()===2)hour=21.5
 if(route()===3)hour=11
 if(route()===4)hour=18.18
+if(route()===5)hour=18.84
 select(memory[route()])
 window.addEventListener('hashchange',()=>{select(memory[route()]);closeMenus();showUI()})
 const options=labels.map((s,i)=>addButton('weather',s,glyph[i],()=>{auto=i===4;if(auto)roll();else weather=i;refresh();$('weather').hidden=true}))
@@ -1191,9 +1223,9 @@ $('time').oninput=e=>hour=+e.target.value/60
 $('moon').onclick=()=>hour=21.5
 $('dawn').onclick=()=>hour=6.16
 $('boom').onclick=()=>{
- if(angle>=15){meadow.trigger(camera);return}
- if(angle>=11){sea.trigger(elapsed,camera,angle>=13);return}
- if(angle>=7){clearNight();summit.shoot(elapsed,camera,true);return}
+ if(angle>=15&&angle<19){meadow.trigger(camera);return}
+ if(angle>=11&&angle<15){sea.trigger(elapsed,camera,angle>=13);return}
+ if(angle>=7&&angle<11){clearNight();summit.shoot(elapsed,camera,true);return}
  const area=areaOf(angle)
  burst();for(let delay of [540,1070])setTimeout(()=>{if(areaOf(angle)===area)burst()},delay)
 }
@@ -1326,9 +1358,9 @@ function frame(dt){
  camera.fov=2*Math.atan(halfHeight/distance)*180/pi
  lensShift=(8.56-eye)/halfHeight
  }else if(angle>=3){
- const location=angle>=15?meadow:angle>=11?sea:angle>=7?summit:cabin
+ const location=angle>=19?lift:angle>=15?meadow:angle>=11?sea:angle>=7?summit:cabin
  location.frame(camera,target,angle,elapsed)
- if(angle>=3&&angle<=6){
+ if((angle>=3&&angle<=6)||angle>=19){
   // Architectural projection: preserve vertical mullions and wheel supports.
   const delta=target.clone().sub(camera.position)
   lensShift=delta.y/Math.hypot(delta.x,delta.z)/Math.tan(camera.fov*pi/360)
@@ -1340,7 +1372,7 @@ function frame(dt){
  }
  if(angle===2){gy=clamp(gy,-1.02,1.02);yaw=clamp(yaw,-1.02,1.02)}
  let dir=target.sub(camera.position).normalize(),az=Math.atan2(dir.x,-dir.z)+yaw,el=clamp(Math.asin(dir.y)+pitch,-1.14,1.31)
- if(angle===3||angle===5){
+ if(angle===3||angle===5||angle>=19){
   // Shift the lens while looking around from the window or balcony.
   lensShift+=Math.tan(el)/Math.tan(camera.fov*pi/360)
   el=0
@@ -1364,19 +1396,21 @@ renderer.setAnimationLoop(()=>{
  lastMinute=m
  $('clock').textContent=fmt(m/60)+':'+fmt(m%60);if(!scrub)$('time').value=m
  }
+ if(angle>=19){lift.advance(dt,angle);liftUI()}
  frame(dt);skyTime(dt)
- if(angle>=15)meadow.update(elapsed,dt,camera,angle,quality,wet,ice)
+ if(angle>=19)lift.update(elapsed,wet,quality)
+ else if(angle>=15)meadow.update(elapsed,dt,camera,angle,quality,wet,ice)
  else if(angle>=11)sea.update(elapsed,angle,wet,quality)
  else if(angle>=7)summit.update(elapsed,dt,camera,quality)
  else {
   atmosphere()
   if(angle>=3)cabin.update(elapsed,dt,wet,quality)
  }
- mixAmbience(elapsed,angle,env.night.value,wet,ice,camera.position.y,angle>=15?meadow.state:angle>=11?sea.state:angle>=7?summit.state:cabin.state)
+ mixAmbience(elapsed,angle,env.night.value,wet,ice,camera.position.y,angle>=19?lift.state:angle>=15?meadow.state:angle>=11?sea.state:angle>=7?summit.state:cabin.state)
  if(angle<7&&elapsed>next&&(hour>17||hour<2)&&weather===0){burst();next=elapsed+14+Math.random()*15}
  const diving=angle===13||angle===14
  effects(elapsed,diving?0:wet,diving?0:ice)
- renderer.render(angle>=15?meadow.scene:angle>=11?sea.scene:angle>=7?summit.scene:scene,camera)
+ renderer.render(angle>=19?lift.scene:angle>=15?meadow.scene:angle>=11?sea.scene:angle>=7?summit.scene:scene,camera)
  finishPark(quality>0)
  if(firstFrame&&!renderer.getContext().isContextLost()){
   firstFrame=false
