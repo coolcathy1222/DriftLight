@@ -4,7 +4,7 @@ import * as T from 'three'
 // colour share their shaders, deriving swimming phase from world position.
 export function medusae({jelly,group,mesh,uniforms,C,rnd,paint}){
  const pods=[],materials=[]
- const close=new T.PlaneGeometry(1,1,144,38),far=new T.PlaneGeometry(1,1,64,21)
+ const close=new T.PlaneGeometry(1,1,192,46),far=new T.PlaneGeometry(1,1,80,19)
  const haloMap=paint(128,128,c=>{
   const g=c.createRadialGradient(64,64,0,64,64,64)
   for(const [r,a] of [[0,1],[.2,.69],[.38,.33],[.62,.086],[1,0]])g.addColorStop(r,'rgba(255,255,255,'+a+')')
@@ -12,7 +12,7 @@ export function medusae({jelly,group,mesh,uniforms,C,rnd,paint}){
  })
  // Five undulating oral arms surrounded by 24 threadlike tentacles.
  function strands(segments,count){
-  const strip=new T.PlaneGeometry(1,1,2,segments)
+  const strip=new T.PlaneGeometry(1,1,segments>50?3:1,segments)
   const uv=strip.attributes.uv,cords=[],uvs=[],indices=[]
   for(let i=0;i<count;i++){
    const start=cords.length/3
@@ -26,12 +26,12 @@ export function medusae({jelly,group,mesh,uniforms,C,rnd,paint}){
   g.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));g.setIndex(indices)
   return g
  }
- const silky=strands(68,29),fine=strands(26,15)
+ const silky=strands(72,29),fine=strands(26,15)
  const hues=[0xe846ff,0x38eaff,0xff77aa,0x926bff]
  for(const hue of hues){
-  const mat=(vertex,fragment)=>{
+  const mat=(vertex,fragment,shell=false)=>{
    const m=new T.ShaderMaterial({
-    transparent:true,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending,
+    transparent:true,side:T.DoubleSide,depthWrite:false,blending:shell?T.NormalBlending:T.AdditiveBlending,
     uniforms:{time:uniforms.time,hue:{value:C(hue)},night:uniforms.night},
     vertexShader:`uniform float time;varying vec2 tex;varying vec3 norm,eye;varying float phase,beat;
      void main(){
@@ -57,68 +57,92 @@ export function medusae({jelly,group,mesh,uniforms,C,rnd,paint}){
   const cap=mat(`
    float a=uv.x*6.2831853,phi=uv.y*1.91;
    float flounce=pow(uv.y,5.);
-   float flute=.034*cos(16.*a+phase*.47)+.012*sin(32.*a);
+   float flute=.037*cos(16.*a+phase*.47)+.012*sin(32.*a)+.038*cos(8.*a+phase*.3);
+   phi+=.045*sin(8.*a)*flounce;
    float r=sin(phi)*(.92+.089*beat)*(1.+flute*flounce+.018*cos(8.*a));
-   float h=.226+cos(phi)*(.79-.077*beat)+flounce*(flute+.049*beat);
+   float h=.226+cos(phi)*(.79-.077*beat)+flounce*(.68*flute+.049*beat);
    v=vec3(r*cos(a),h,r*sin(a));
    norm=normalMatrix*vec3(sin(phi)*cos(a),cos(phi)*1.22,sin(phi)*sin(a));
   `,`
    float a=tex.x*6.2831853,u=tex.y;
    float nd=dot(normalize(eye),normalize(norm));
-   float rim=pow(1.-abs(nd),2.6);
-   float curl=a+.029*sin(9.*u+phase*.35);
-   float canal=pow(.5+.5*cos(8.*curl),32.);
-   float vein=pow(.5+.5*cos(24.*curl+2.8*sin(7.*u)),23.);
-   float petal=exp(-70.*abs(u-.44-.103*cos(4.*a+phase*.21)));
-   float hem=smoothstep(.845,1.,u);
-   float edge=exp(-97.*(1.-u));
-   vec2 grid=vec2(tex.x*64.+1.28*sin(14.*u),u*16.+.42*sin(a*8.));
-   vec2 cell=fract(grid)-.5;
-   float seed=fract(sin(dot(floor(grid),vec2(3.33,37.21)))*531.73);
-   float speck=1.-smoothstep(.036,.21+.068*seed,length(cell));
-   speck*=smoothstep(.3,.79,u)*smoothstep(.27,.72,seed);
+   float rim=pow(clamp(1.-abs(nd),0.,1.),2.6);
+   float curl=a+.021*sin(11.*u+phase*.35);
+   float rib=.5+.5*cos(8.*curl);
+   float canal=pow(rib,56.);
+   float fork=abs(fract(8.*curl/6.2831853+.5)-.5);
+   float vein=exp(-96.*abs(fork-.327*smoothstep(.45,.92,u)));
+   float petal=exp(-48.*abs(u-.38-.136*cos(4.*a+phase*.19)));
+   float hem=smoothstep(.79,1.,u);
+   float edge=exp(-81.*(1.-u));
+   float lace=exp(-124.*abs(u-.912-.028*cos(a*24.+phase*.3)));
+   vec2 grid=vec2(tex.x*49.+1.1*sin(9.*u),u*12.+.39*sin(a*8.));
+   vec2 id=floor(grid);
+   vec2 jitter=fract(sin(vec2(dot(id,vec2(7.3,23.17)),dot(id,vec2(14.9,3.8))))*487.27);
+   vec2 cell=fract(grid)-.5+(jitter-.5)*.48;
+   float size=.04+.143*jitter.y;
+   float speck=(1.-smoothstep(size*.5,size,length(cell)))*smoothstep(.31,.57,u)*smoothstep(.12,.56,jitter.x);
    float pulse=.5+.5*cos(phase-4.2*u);
-   float light=.129+.103*pulse+.39*rim+.21*hem+.35*edge;
-   light+=.14*canal+.054*vein+.127*petal+.64*speck;
-   light*=mix(.59,1.,smoothstep(-.45,.12,nd));
-   vec3 tone=mix(hue,vec3(.29,.62,1.),.24*(1.-u));
-   tone=mix(tone,vec3(.91,.98,1.),min(.93,.17*rim+.28*canal+.37*hem+.44*edge+.5*speck));
-   gl_FragColor=vec4(tone,light);
+   float shine=pow(max(0.,dot(normalize(norm),normalize(vec3(-.41,.74,.57)))),38.);
+   float veins=(.32*canal+.2*vein+.34*petal)*smoothstep(.05,.28,u);
+   vec3 frost=vec3(.67,.96,1.);
+   vec3 pigment=mix(hue,vec3(.198,.093,.64),.53-.24*rib+.08*cos(a*16.));
+   vec3 tone=mix(pigment,frost,.11+.32*rim+.15*hem+.085*pulse);
+   tone+=vec3(.96,.71,.98)*(veins+.9*speck+.4*lace+.83*edge+.52*rim+.48*shine);
+   tone+=hue*(.15+.23*pulse)+vec3(.085,.023,.14);
+   float alpha=.33+.13*rib+.18*hem+.61*rim+.58*speck+.5*edge+.45*shine+veins;
+   gl_FragColor=vec4(tone,min(1.,alpha)*mix(.38,1.,smoothstep(-.26,.08,nd)));
+  `,true)
+  // A separate inner skirt with a scalloped, pleated lip.
+  const skirt=mat(`
+   float a=uv.x*6.2831853,u=uv.y;
+   float fold=cos(32.*a+phase*.47+.76*sin(u*5.));
+   float r=(.28+.54*sqrt(u)+.043*u*fold)*(.92+.089*beat);
+   v=vec3(r*cos(a),.57-.64*u+u*(.036*fold+.06*cos(a*8.+phase*.34)),r*sin(a));
+   norm=vec3(fold,cos(4.*a),u);
+  `,`
+   float edge=exp(-33.*(1.-tex.y));
+   float flower=exp(-34.*abs(tex.y-.32-.16*norm.y));
+   float glow=.084+.077*norm.x+.39*flower+.62*edge;
+   gl_FragColor=vec4(mix(hue,vec3(1.,.76,.97),.37+.31*edge),glow);
   `)
   const tails=mat(`
    float k=position.x,u=1.-uv.y,s=uv.x-.5;
    float thin=step(4.5,k);
    float a=mix(k*1.256637,(k-5.)*2.39996,thin);
    float lag=phase-3.9*u;
-   float r=mix(.186,.772,thin)*(.92+.087*beat)*(1.-.45*u);
-   float len=mix(1.69,2.24,thin)*(.92+.237*sin(k*41.52));
-   float frill=sin(u*57.+k*3.+phase);
-   float w=mix(.212+.082*frill,.019+.006*sin(k*5.),thin)*pow(max(.0,1.-u),.46);
-   float twist=mix(14.*u+a-.55*phase,a+u*4.+phase*.36,thin);
+   float r=mix(.222,.872,thin)*(.92+.087*beat)*(1.-.45*u);
+   float len=mix(1.83,2.35,thin)*(.92+.237*sin(k*41.52));
+   float frill=sin(u*71.+k*3.+phase+abs(s)*2.6);
+   float w=mix(.236+.084*frill,.017+.005*sin(k*5.),thin)*pow(max(.0,1.-u),.46);
+   float twist=mix(11.*u+a-.55*phase,a+u*4.+phase*.36,thin);
    vec2 flow=vec2(.26*sin(lag*.66+1.68*u)+.62*sin(phase*.36+2.1*u),.3*sin(phase*.65-u*3.));
-   vec2 offset=r*vec2(cos(a),sin(a))+u*flow+.113*u*vec2(sin(lag+a+8.*u),cos(a+6.*u));
+   vec2 offset=r*vec2(cos(a),sin(a))+u*flow+u*vec2(.21*sin(lag+a+11.*u),.19*cos(a+10.*u));
    offset+=vec2(cos(twist),sin(twist))*s*w;
-   float ripple=(1.-thin)*(.075*cos(44.*u+a)*abs(s)+.062*sin(lag+a));
-   v=vec3(offset.x,.113+.046*beat-len*u+ripple,offset.y);
+   offset+=vec2(-sin(twist),cos(twist))*(1.-thin)*(.099*frill*abs(s)+.09*sin(k+u*13.+phase));
+   float ripple=(1.-thin)*(.094*cos(66.*u+a)*abs(s)+.062*sin(lag+a));
+   v=vec3(offset.x,.163+.046*beat-len*u+ripple,offset.y);
    norm=vec3(thin,frill,k);
   `,`
    float edge=smoothstep(.28,.5,abs(tex.x-.5));
    float lace=.47+.31*norm.y+.19*cos(61.*tex.y+phase+norm.z);
-   float alpha=mix(.185+.26*lace+.28*edge,.57+.19*lace,norm.x);
+   float alpha=mix(.114+.174*lace+.28*edge,.52+.21*lace,norm.x);
    alpha*=smoothstep(.0,.47,tex.y)*(.68+.24*tex.y);
-   vec3 glow=mix(hue,vec3(.51,.82,1.),.22+.24*edge+.22*(1.-tex.y));
+   vec3 glow=mix(hue,vec3(.29,.79,1.),.114+.23*edge+.44*(1.-tex.y));
    gl_FragColor=vec4(glow,alpha);
   `)
-  const glow=new T.SpriteMaterial({map:haloMap,color:hue,depthWrite:false,opacity:.41,blending:T.AdditiveBlending})
-  materials.push([cap,tails,glow])
+  const glow=new T.SpriteMaterial({map:haloMap,color:hue,depthWrite:false,opacity:.29,blending:T.AdditiveBlending})
+  materials.push([cap,tails,glow,skirt])
  }
- const lead=[[-.59,1.04,-.84,1.26],[2.76,.36,-2.32,.83],[-3.72,-.17,-2,.71],[4.87,2.82,-5,.66]]
- for(let i=0;i<20;i++){
-  const g=group(jelly),[cap,tails,glow]=materials[i%4]
-  mesh(g,i<4?close:far,cap).frustumCulled=false
+ const lead=[[-.59,1.04,-.84,1.32],[2.76,.36,-2.32,.83],[-3.72,-.17,-2,.71],[4.87,2.82,-5,.66]]
+ for(let i=0;i<17;i++){
+  const g=group(jelly),[cap,tails,glow,skirt]=materials[i%4]
+  const shell=mesh(g,i<4?close:far,cap)
+  shell.frustumCulled=false;shell.renderOrder=3
+  if(i<4)mesh(g,far,skirt).frustumCulled=false
   mesh(g,i<4?silky:fine,tails).frustumCulled=false
   const halo=new T.Sprite(glow);halo.scale.setScalar(4.46);halo.position.y=.34;g.add(halo)
-  const [x,y,z,s]=lead[i]||[(i%2?1:-1)*(4.08+rnd()*10),rnd()*5.79-.61,-6-rnd()*13,.32+rnd()*.64]
+  const [x,y,z,s]=lead[i]||[(i%2?1:-1)*(5.5+rnd()*9),rnd()*5.79-.61,-6-rnd()*13,.32+rnd()*.64]
   g.scale.setScalar(s)
   pods.push({g,x,y,z})
  }

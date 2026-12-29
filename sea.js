@@ -1,3 +1,5 @@
+import {gardens} from './gardens.js'
+import {shoal} from './shoal.js'
 import {medusae} from './medusae.js'
 import {scattering,waterColumn,sandBed,refractLight} from './dive.js'
 import {lightMap,caustics,sunMask,oceanMirror,illumination} from './ocean.js'
@@ -357,12 +359,13 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
  const seabed=mesh(deep,floor,shader(sandBed))
  seabed.material.transparent=true;seabed.renderOrder=-10
  const reef=group(deep),coral=batch(reef)
- const reefStone=new T.IcosahedronGeometry(1,1),rp=reefStone.attributes.position
+ const reefStone=new T.IcosahedronGeometry(1,2),rp=reefStone.attributes.position
  for(let i=0;i<rp.count;i++){
   const v=V().fromBufferAttribute(rp,i)
   v.multiplyScalar(1+.118*sin(v.x*6+v.y*9+v.z*13))
   rp.setXYZ(i,v.x,v.y,v.z)
  }
+ reefStone.computeVertexNormals()
  const limestone=new T.MeshPhongMaterial({shininess:7,specular:0x204058})
  limestone.onBeforeCompile=shader=>{
   shader.vertexShader='varying vec3 stone;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
@@ -373,66 +376,12 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
    diffuseColor.rgb*=.38+.75*moss;
    diffuseColor.rgb+=vec3(.025,.19,.119)*smoothstep(.61,.85,moss);`)
  }
- const porcelain=new T.MeshPhongMaterial({shininess:26,specular:0x244575,emissive:0x09062a})
- function fork(p,r,h,a,c,n){
-  const q=[p[0]+h*sin(a),p[1]+h*cos(a),p[2]+h*(rnd()-.5)]
-  coral.line(c,p,q,r,porcelain)
-  coral.orb(c,...q,r,r,r,porcelain)
-  if(n>0)for(let k of [-1,1])fork(q,r*.69,h*(.65+rnd()*.29),a*.69+k*(.25+rnd()*.68),c,n-1)
- }
- const sponge=new T.MeshPhongMaterial({vertexColors:true,shininess:19,emissive:0x16072b})
- const plate=lathe([[0,-.99],[.26,-.91],[.75,-.37],[1,.19],[.94,.41],[.53,.39],[0,.31]],14)
- const edge=plate.attributes.position,pcap=[]
- for(let i=0;i<edge.count;i++){
-  let a=plate.attributes.uv.getX(i)*ta,k=plate.attributes.uv.getY(i)
-  edge.setY(i,edge.getY(i)+.31*sin(4*a)*Math.hypot(edge.getX(i),edge.getZ(i)))
-  pcap.push(...C(k===.5?0xfff9cc:0xffffff).multiplyScalar(k===.5?2.45:.39+.57*k).toArray())
- }
- plate.setAttribute('color',new T.Float32BufferAttribute(pcap,3));plate.computeVertexNormals()
- const polyp=lathe([[.63,-.5],[.83,-.22],[.74,.09],[.85,.39],[1,.47],[.94,.51],[.68,.49],[.52,.39],[0,.21]],12)
- const pc=[],pv=polyp.attributes.position
- for(let i=0;i<pv.count;i++){
-  const y=pv.getY(i),u=polyp.attributes.uv.getX(i),radius=Math.hypot(pv.getX(i),pv.getZ(i))
-  pv.setXYZ(i,pv.getX(i)+.46*cos(y*4),y+.019*sin(ta*3*u),pv.getZ(i))
-  const col=C(0x552276).lerp(C(0xf49ad5),y+.5).lerp(C(0xffedac),y>.45?.63:0)
-  pc.push(...col.multiplyScalar(radius<.62?.12:1).toArray())
- }
- polyp.computeVertexNormals();polyp.setAttribute('color',new T.Float32BufferAttribute(pc,3))
- for(let i=0;i<144;i++){
-  let x=(2.3+rnd()*10)*(i%2?1:-1),z=11-rnd()*31,y=floorY(x,z),r=.38+1.15*rnd()
-  coral.add(reefStone,0x265465,x,y,z,r,r*.97,r,rot(.31,i,.24),limestone)
-  if(i%4===0)fork([x,y+.55*r,z],.094,.48*r,0,i%8?0xf5657f:0xff9c6b,4)
-  else if(i%4===1){
-   for(let j=0;j<7;j++){
-    const h=(.39+.64*rnd())*r
-    const px=x+.42*sin(j),py=y+r*.56,pz=z+.42*cos(j)
-    coral.add(polyp,0xffffff,px,py+h*.5,pz,.147,h,.147,rot(.27*cos(j),0,-.26*sin(j)),sponge)
-   }
-  }else for(let j=0;j<9;j++){
-   const w=(.12+rnd()*.31)*r
-   coral.add(plate,i%4===2?0x3fbeb3:0xeb835e,x+.57*r*sin(j*2.4),y+r*.52+j*.063,z+.5*r*cos(j*2.4),w,.135,w,rot(.18*sin(j),j,.13*cos(j)),sponge)
-  }
- }
- // Anemones and weathered stones along the edges of the sand.
+ gardens({coral,uniforms,floorY,rot,rock:reefStone,limestone})
  const reefRand=random(532),pebble=new T.IcosahedronGeometry(1)
- const crown=new T.IcosahedronGeometry(1,1)
- const tips=new T.MeshPhongMaterial({shininess:51,specular:0x715061})
  for(let i=0;i<173;i++){
   const x=(i%2?1:-1)*(.81+2.03*reefRand()),z=3.26-reefRand()*13
   const r=.021+.132*reefRand()**2
   coral.add(pebble,[0x8992ab,0x306689,0x4a9e8c,0x98cac5][i%4],x,floorY(x,z),z,r,r*.5,r*.72,rot(0,i,.34),limestone)
- }
- for(const [x,z,h] of [[-2.21,-1.36,.59],[2.07,-1.19,.54],[-2.11,-3.79,.83],[2.61,-4.63,.71],[-3.46,.09,.93],[3.79,-.56,.85]]){
-  const y=floorY(x,z)
-  coral.add(reefStone,0x214762,x,y,z,h,h,h*.82,rot(.18,x,.27),limestone)
-  for(let j=0;j<32;j++){
-   const a=j*2.39996,r=Math.sqrt(j/32),dx=h*.71*r*cos(a),dz=h*.55*r*sin(a)
-   const t=y+h*(.73-.24*r*r),len=h*(.81+.21*reefRand()-.37*r)
-   const tip=[x+1.29*dx+.092*cos(a),t+len,z+1.27*dz]
-   coral.line(x>0?0xe77990:0xbc559e,[x+dx,t,z+dz],tip,.031*h+.011,porcelain)
-   const w=.046*h+.015
-   coral.add(crown,x>0?0xffcd70:0xffa8e3,...tip,w,w*1.28,w,null,tips)
-  }
  }
  // Tapered blades of kelp sway as the current changes.
  const kelpSeed=seed,kelp=[],kc=[]
@@ -441,10 +390,10 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
   for(let j=-2;j<=2;j++){
    let l=.58+1.31*rnd(),hue=C([0x18bf97,0x58cc98,0x0a849a][i%3])
    function point(u,s){
-    return [x+j*u*.18+.12*sin(6*u+j)+s*.069*(1.-u*u),y+u*l,z+.13*cos(j+u)]
+    return [x+j*u*.18+.12*sin(6*u+j)+s*.045*(1.-u*u),y+u*l,z+.13*cos(j+u)]
    }
-   for(let k=0;k<6;k++){
-    const u=k/6,v=(k+1)/6
+   for(let k=0;k<13;k++){
+    const u=k/13,v=(k+1)/13
     kelp.push(...point(u,-1),...point(u,1),...point(v,1),...point(v,1),...point(v,-1),...point(u,-1))
     for(let m=0;m<6;m++)kc.push(...hue.clone().multiplyScalar(.09+.63*u).toArray())
    }
@@ -461,64 +410,7 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
  }
  mesh(reef,blades,km)
  coral.done()
- // Instanced fish, with striped flanks, pivoting tails and individual speeds.
- const school=group(deep),swimmers=[],dummy=new T.Object3D()
- const bodyGeo=new T.SphereGeometry(1,12,8),tailGeo=new T.ConeGeometry(1,1,4)
- const fishMat=new T.MeshPhongMaterial({shininess:23,emissive:0x080620})
- const flank=fishMat.clone()
- flank.onBeforeCompile=shader=>{
-  shader.vertexShader='varying vec3 localPos;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-   localPos=position;
-   transformed.yz*=1.+.21*position.x;`)
-  shader.fragmentShader='varying vec3 localPos;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-   vec3 p=localPos;
-   float stripe=abs(abs(p.x+.09*sin(4.*p.y))-.34);
-   vec3 band=diffuseColor.g<.45?vec3(1.,.92,.78):vec3(.02,.059,.24);
-   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.017,.032,.09),1.-smoothstep(.127,.15,stripe));
-   diffuseColor.rgb=mix(diffuseColor.rgb,band,1.-smoothstep(.091,.12,stripe));
-   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.88,.97,1.),.46*smoothstep(.17,.96,-p.y));
-   float eye=length((p.xy-vec2(.633,.133))*vec2(1.,.61));
-   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.75,.25),1.-smoothstep(.104,.126,eye));
-   diffuseColor.rgb*=.028+.972*smoothstep(.073,.089,eye);
-   diffuseColor.rgb+=vec3(1.)*(1.-smoothstep(.017,.033,length(p.xy-vec2(.658,.18))));`)
- }
- function instances(geo,count,mat=fishMat){
-  const m=new T.InstancedMesh(geo,mat,count);m.frustumCulled=false;school.add(m);return m
- }
- const count=50,body=instances(bodyGeo,count,flank),dorsal=instances(tailGeo,count),fin=instances(tailGeo,count)
- for(let i=0;i<count;i++){
-  const j=i%3,color=C([0xff9831,0x40cbf9,0xffd956][j])
-  body.setColorAt(i,color);fin.setColorAt(i,color);dorsal.setColorAt(i,color)
-
-  const pick=i<42?rnd:reefRand
-  swimmers.push([pick()*6,pick()*ta,pick()*.19+.113,1+pick()*.18])
- }
- function pose(m,i,x,y,z,w,h,d,a=0,tilt=0){
-  dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.rotation.set(0,a,tilt);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix)
- }
- function swim(t){
-  for(const m of [body,fin,dorsal])m.count=mode.value?12:count
-
-  for(let i=0;i<body.count;i++){
-   const [u,phase,r,speed]=swimmers[i],j=i%3,s=j===1?-1:1
-   // A small group circles above the sand channel, even in portrait view.
-   if(i>=42){
-    const a=t*.31+(i-42)*ta/8,dx=1.91*cos(a),dz=.92*sin(a)
-    const x=1.91*sin(a),z=-2.1-.92*cos(a)
-    const y=-.55+.81*sin(phase)+.24*cos(t*.76+i)
-    const heading=Math.atan2(-dz,dx)
-    pose(body,i,x,y,z,r,r*.57,r*.35,heading)
-    pose(dorsal,i,x-.12*r*cos(heading),y+.49*r,z+.12*r*sin(heading),.48*r,.39*r,.11*r,heading,.41)
-    pose(fin,i,x-1.12*r*cos(heading),y,z+1.12*r*sin(heading),r*.49,r*.74,r*.13,heading+.46*sin(phase+t*9),-pi/2)
-    continue
-   }
-   const x=s*((u+9+t*.87+.57*sin(t*speed*.76+phase)+3*j)%26-13),y=.04+1.04*sin(phase)+.25*sin(t*1.4+phase)+.19*j-mode.value*1.39,z=-1.09-2.01*j-1.82*cos(phase)+.6*sin(.5*t+u)+mode.value*.82
-   pose(body,i,x,y,z,r,r*.57,r*.35,s<0?pi:0)
-   pose(dorsal,i,x-.12*s*r,y+.53*r,z,.51*r,.43*r,.11*r,0,s*.41)
-   pose(fin,i,x-s*r*1.14,y,z,r*.56,r*.81,r*.13,sin(t*9+phase)*.48,-s*pi/2)
-  }
-  for(const m of school.children)m.instanceMatrix.needsUpdate=true
- }
+ const school=group(deep),swim=shoal(school,uniforms)
  const jelly=group(deep)
  const pods=medusae({jelly,group,mesh,uniforms,C,rnd,paint})
  const gleam=new T.PointLight(0xc969ff,0,5.9,1.45)
@@ -577,7 +469,7 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
    camera.position.set(-.15,.07,5.72);target.set(narrow?-.77:-.36,1.39,-4.8);camera.fov=narrow?77:57
   }
  }
- ;[limestone,porcelain,sponge,km,fishMat,flank,tips].forEach((m,i)=>refractLight(m,uniforms,i))
+ ;[limestone,km].forEach((m,i)=>refractLight(m,uniforms,i))
  const lighting=illumination({scene,lamps,surface,reef,water,seabed,uniforms})
  const fog=new T.FogExp2(0x167199,.071)
  function update(t,i,wet,quality){
@@ -601,8 +493,6 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
    return
   }
   lamps[1].intensity*=1.13
-  tips.emissive.set(0xff65af).multiplyScalar(.12+.26*mode.value+.19*env.night.value)
-  porcelain.emissive.set(0xff589e).multiplyScalar(.047+.078*mode.value)
   km.color.setScalar((1.-mode.value*.58)*(1.-env.night.value*.58))
   fog.color.copy(C(0x005477).lerp(C(0x071e53),mode.value)).multiplyScalar((1.-.64*env.night.value)*(1.-.46*env.cloud.value))
   fog.density=.088+mode.value*.014
