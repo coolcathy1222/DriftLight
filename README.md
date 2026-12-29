@@ -1,10 +1,20 @@
 # 栖光漫游 · Driftlight
 
-[在线体验](https://evil2d.com/cute_cute/) · [湖边木屋](https://evil2d.com/cute_cute/#cabin) · [果冻海](https://evil2d.com/cute_cute/#sea) · [山顶星空](https://evil2d.com/cute_cute/#summit) · [萤火花海](https://evil2d.com/cute_cute/#meadow) · [观光电梯](https://evil2d.com/cute_cute/#lift)
+[在线体验](https://evil2d.com/cute_cute/) · [湖边木屋](https://evil2d.com/cute_cute/#cabin) · [果冻海](https://evil2d.com/cute_cute/#sea) · [山顶星空](https://evil2d.com/cute_cute/#summit) · [萤火花海](https://evil2d.com/cute_cute/#meadow) · [观光电梯](https://evil2d.com/cute_cute/#lift) · [烟花大会](https://evil2d.com/cute_cute/#fireworks)
 
 在支持 WebGL 2 的浏览器中打开 index.html 即可游玩，无需联网。cute_cute-H5.zip 是离线包，内含独立的 index.html。线上路径为 /cute_cute/，首页另用 /arcade/cute-cute.jpg 作为封面。
 
-点击左上角「栖光漫游」切换六个场景。时间和天气会延续到下个场景。各场景在本次打开期间记住机位，切换时重置转向和缩放。
+点击左上角「栖光漫游」切换七个场景。时间和天气会延续到下个场景。各场景在本次打开期间记住机位，切换时重置转向和缩放。
+
+## 烟花大会
+
+[从湖边看烟花](https://evil2d.com/cute_cute/#fireworks) 默认从晴夜 20:40 开始。通过左上角切换场景时会保留时间和天气，点「晴夜」可以回到适合观赏烟花的时刻。
+
+- 「灯岸」可以看全景，「栈台」靠近灯笼，「湖心」贴近水面，「仰望」可近看花火的轨迹。
+- 一分钟的表演共有 61 发烟花，循环播放。可独立暂停和重播，底部时间轴控制昼夜。开启系统的减少动态效果时，表演默认暂停。
+- 点「花火」切换造型并试放，依次为花火、金柳、爱心、星环、棕榈和双重菊。顶部烟花按钮可以追加一发当前造型的烟花。暂停时手动燃放会恢复播放。
+- 点顶部扬声器开启声音。升空、爆响、余火和湖岸回声由 Web Audio 在本地生成，按烟花方位调整左右声道和延迟，音量与环境音共用。
+- festival.js 负责山峦、松林、灯岸、摩天轮与水面。镜面反射中压缩了高空烟花的垂直高度，让更多花火映入有限的水面，并按波纹补上彩色高光。离开场景会释放倒影缓冲。pyro.js 负责表演时间、粒子轨迹和烟雾。
 
 ## 观光电梯
 
