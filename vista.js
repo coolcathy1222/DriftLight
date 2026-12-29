@@ -17,7 +17,11 @@ const $=id=>document.getElementById(id), V=(...p)=>new T.Vector3(...p), C=h=>new
 let seed=6543
 const rand=()=> (seed=seed*16807%2147483647)/2147483647
 const scene=new T.Scene(), camera=new T.PerspectiveCamera(36,1,.075,630)
-const renderer=new T.WebGLRenderer({canvas:$('view'),antialias:true,preserveDrawingBuffer:true})
+function createRenderer(){
+ try{return new T.WebGLRenderer({canvas:$('view'),antialias:true,preserveDrawingBuffer:true})}
+ catch(error){window.driftUnavailable();throw error}
+}
+const renderer=createRenderer()
 scene.fog=new T.FogExp2(0xebb7b4,.004)
 let hemi=new T.HemisphereLight(0xfff5fa,0xffcac3,1.85),key=new T.DirectionalLight(0xffdfa9,2.2)
 scene.add(hemi,key)
@@ -1374,5 +1378,9 @@ renderer.setAnimationLoop(()=>{
  effects(elapsed,diving?0:wet,diving?0:ice)
  renderer.render(angle>=15?meadow.scene:angle>=11?sea.scene:angle>=7?summit.scene:scene,camera)
  finishPark(quality>0)
- if(firstFrame){firstFrame=false;requestAnimationFrame(resetTimer)}
+ if(firstFrame&&!renderer.getContext().isContextLost()){
+  firstFrame=false
+  window.driftReady()
+  showUI()
+ }
 })

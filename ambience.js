@@ -1,10 +1,21 @@
 import waves from './audio/waves.mp3'
 import fireplace from './audio/fireplace.mp3'
-// Field recordings only. Embedded in the offline page by esbuild.
+// The offline build supplies bytes. The web build supplies URLs fetched on first use.
 import boat from './audio/boat.mp3'
 import wind from './audio/wind.mp3'
 import rain from './audio/rain.mp3'
 import insects from './audio/summer-night.mp3'
+
+async function recording(source){
+ if(typeof source!=='string')return source.slice().buffer
+ const controller=new AbortController()
+ const timer=setTimeout(()=>controller.abort(),30000)
+ try{
+  const response=await fetch(source,{signal:controller.signal})
+  if(!response.ok)throw Error('Audio HTTP '+response.status)
+  return await response.arrayBuffer()
+ }finally{clearTimeout(timer)}
+}
 
 export function setupAmbience(){
  const byId=id=>document.getElementById(id)
@@ -47,7 +58,7 @@ export function setupAmbience(){
    loading=true;update()
    await audio.resume()
    if(!channels){
-    const buffers=await Promise.all([boat,wind,rain,insects,fireplace,waves].map(bytes=>audio.decodeAudioData(bytes.slice().buffer)))
+    const buffers=await Promise.all([boat,wind,rain,insects,fireplace,waves].map(async source=>audio.decodeAudioData(await recording(source))))
     channels=buffers.map(buffer=>{
      const source=audio.createBufferSource(),channel=audio.createGain()
      source.buffer=buffer;source.loop=true

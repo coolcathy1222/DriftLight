@@ -1,4 +1,56 @@
 <!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>栖光漫游 Driftlight</title>
+<link rel="icon" href="data:,">
+<style>
+#launch{position:fixed;inset:0;z-index:1000;display:grid;place-content:center;text-align:center;color:#fff2dc;background:radial-gradient(ellipse at 50% 125%,#dc8c8d 0%,#564878 37%,#182344 74%,#10162d);font:15px system-ui,sans-serif}
+#launch[hidden]{display:none}
+#launch h1{font:500 30px serif;letter-spacing:.16em;margin:7px 0 20px}
+#launch small{font:13px Georgia;letter-spacing:.35em;color:#ffddad}
+#launch p{line-height:1.7;max-width:19em;margin:0 auto;color:#e4e2f7;padding:0 14px}
+#launch button{display:block;margin:18px auto 0;border:1px solid #fce6cc70;color:#fff6ed;border-radius:24px;padding:10px 24px;background:#ffffff14;cursor:pointer;font:inherit}
+#launch button[hidden]{display:none}
+#launch svg{width:72px;height:52px;margin:0 auto 16px;stroke:#ffe4b4;stroke-width:1.4;fill:none;stroke-linecap:round}
+#launch:not([hidden])~#hud{visibility:hidden}
+@media(prefers-reduced-motion:no-preference){#launch circle{animation:rise 2.6s ease-in-out infinite alternate}@keyframes rise{to{transform:translateY(-7px)}}}
+</style>
+<div id="launch" role="status">
+<svg viewBox="0 0 72 52" aria-hidden="true"><circle cx="36" cy="22" r="10"/><path d="M3 36h66m-54 6h42m-32 6h22M7 14h6m-3-3v6M55 6h8m-4-4v8"/></svg>
+<small>DRIFTLIGHT</small><h1>栖光漫游</h1>
+<p id="phase">正在载入风景…</p>
+<button id="retry" hidden>重新加载</button>
+<noscript>请启用 JavaScript 后重新打开游戏。</noscript>
+</div>
+<script>
+(function(){
+ var panel=document.getElementById('launch'),phase=document.getElementById('phase'),retry=document.getElementById('retry')
+ var slow=setTimeout(function(){retry.hidden=false},12000)
+ retry.onclick=function(){location.reload()}
+ function failed(message){
+  clearTimeout(slow)
+  panel.hidden=false
+  phase.textContent=message
+  retry.hidden=false
+ }
+ function error(){
+  failed('游戏未能启动，请检查网络后重试。')
+ }
+ window.addEventListener('error',error)
+ window.driftStart=function(){
+  phase.textContent='正在绘制第一帧…'
+  var canvas=document.getElementById('view')
+  canvas.addEventListener('webglcontextlost',function(){failed('图形渲染已中断，请重新加载。')})
+  canvas.addEventListener('webglcontextrestored',function(){panel.hidden=true})
+ }
+ window.driftReady=function(){
+  clearTimeout(slow)
+  window.removeEventListener('error',error)
+  panel.hidden=true
+ }
+ window.driftUnavailable=function(){
+  window.removeEventListener('error',error)
+  failed('无法启动 3D 画面，请启用硬件加速或换用支持 WebGL 2 的浏览器。')
+ }
+})()
+</script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#182243;color:#fff9ed;font:14px system-ui,"PingFang SC","Microsoft Yahei",sans-serif;user-select:none}canvas{width:100%;height:100%;position:absolute;inset:0;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}#hud{position:fixed;inset:0;pointer-events:none;background:linear-gradient(#10152a52,transparent 21%,transparent 76%,#0f172a69);transition:opacity .3s}#hud.hide{opacity:0}#hud.hide *{pointer-events:none}
 header,footer,.row,button,.logo,.panel{display:flex;align-items:center}header,footer{position:absolute;left:0;right:0;justify-content:space-between;padding:clamp(14px,3vw,38px)}header{top:0}footer{bottom:0;justify-content:center;gap:14px}button,input{pointer-events:auto;cursor:pointer}button{font:inherit;font-weight:500;justify-content:center;background:transparent;color:inherit;gap:8px;border:0;border-radius:13px;padding:0 14px;height:42px;transition:background .2s;white-space:nowrap}button:hover{background:#ffffff26}.on,button.on:hover{background:#fff0d2;color:#362f44}.glass{background:#101b37ad;backdrop-filter:blur(22px);border:1px solid #fffbef4d;box-shadow:0 6px 24px #10112626;border-radius:19px;pointer-events:auto}.panel{padding:6px;gap:3px}.logo{gap:12px;text-shadow:0 1px 6px #31334466}.logo b{font:600 23px Georgia;letter-spacing:4px}.logo small{display:block;font-size:12px;letter-spacing:3px;margin-top:3px}.logo svg{width:46px;height:46px}svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.row{gap:10px}.icon{width:44px;padding:0}.rail{padding-right:15px}.rail b{font:500 19px system-ui;font-variant-numeric:tabular-nums;min-width:52px}.rail button{padding:0;width:38px}.rail input{width:clamp(140px,18vw,340px);appearance:none;height:6px;border-radius:5px;background:linear-gradient(90deg,#838dcc,#ffc496,#fff5bf,#ffab81,#838dcc);margin:0 8px}.rail input::-webkit-slider-thumb{appearance:none;border:2px solid white;background:#ffc688;border-radius:50%;width:16px;height:16px;box-shadow:0 0 0 4px #ffdea642}#weather{position:absolute;right:clamp(14px,3vw,38px);top:clamp(80px,8vw,108px);padding:8px;display:grid;grid-template-columns:1fr 1fr;gap:3px}#weather[hidden]{display:none}#weather button:last-child{grid-column:span 2}.hint{position:absolute;bottom:calc(clamp(14px,3vw,38px) + 70px);width:100%;text-align:center;font-size:12px;letter-spacing:2px;text-shadow:0 1px 5px #192730;animation:disappear .8s 6s both}@keyframes disappear{to{opacity:0}}
@@ -107,4 +159,11 @@ footer{padding-bottom:max(env(safe-area-inset-bottom),clamp(14px,1.9vw,30px))}
 <p><a href="https://freesound.org/people/Luftrum/sounds/48412/" target="_blank" rel="noopener">oceanwavescrushing.wav</a> · Luftrum，Porrumentzio 编辑，<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></p>
 </details></section><div id="actions" class="glass panel" hidden></div><div id="hint" class="hint">左上角切换场景 · 拖动环顾 · 双击复位</div>
 <footer><div id="angles" class="glass panel"></div><div class="glass panel rail"><button id="run"></button><b id="clock"></b><button id="dawn" title="日出"></button><input aria-label="时间" type="range" id="time" min="0" max="1439" value="1047"><button id="evening" title="晚霞" aria-label="晚霞"></button><button id="moon" title="星夜"></button><button id="speed" title="流速，1 倍时 12 分钟过一天">1×</button></div></footer></div>
-<script>/*bundle*/</script></html>
+<script>
+window.driftStart()
+requestAnimationFrame(function(){
+ requestAnimationFrame(function(){
+  /*bundle*/
+ })
+})
+</script></html>

@@ -2,7 +2,7 @@
 
 [在线体验](https://evil2d.com/cute_cute/) · [湖边木屋](https://evil2d.com/cute_cute/#cabin) · [果冻海](https://evil2d.com/cute_cute/#sea) · [山顶星空](https://evil2d.com/cute_cute/#summit) · [萤火花海](https://evil2d.com/cute_cute/#meadow)
 
-在支持 WebGL 2 的浏览器中打开 index.html 即可游玩，无需联网。cute_cute-H5.zip 是发布包，内含独立的 index.html。线上路径为 /cute_cute/，首页另用 /arcade/cute-cute.jpg 作为封面。
+在支持 WebGL 2 的浏览器中打开 index.html 即可游玩，无需联网。cute_cute-H5.zip 是离线包，内含独立的 index.html。线上路径为 /cute_cute/，首页另用 /arcade/cute-cute.jpg 作为封面。
 
 点击左上角「栖光漫游」切换五个场景。时间和天气会延续到下个场景。各场景在本次打开期间记住机位，切换时重置转向和缩放。
 
@@ -66,9 +66,13 @@ npm run build
 zip -X cute_cute-H5.zip index.html
 ```
 
+构建同时输出离线版和网站版。根目录的 index.html 内嵌全部资源，供离线使用。发布到 evil2d 时，先上传 online/media/，再将 online/index.html 放入 /cute_cute/。网站版首次打开时不下载环境音，点击扬声器后再请求音轨。封面与音频使用带版本标记的文件名，旧页面仍可访问原有资源。
+
+如果停在加载页，12 秒后会出现「重新加载」。若提示无法启动 3D 画面，请确认浏览器支持并启用了 WebGL 2。
+
 detail.js 生成木纹、云杉、花叶和旋转体模型，材质在本地生成，使用独立的随机种子。湖岸的花枝只在全景机位显示，远岸树冠使用交叉贴片。山顶草叶通过顶点着色器随风摆动，省电档只绘制一半草叶。船头的罗盘为固定装饰。
 
-果冻海的机位、沙滩、帆船和潜水场景在 sea.js，ocean.js 管理海面反射、投影与焦散贴图，dive.js 负责水下光照，medusae.js 创建水母，shoal.js 生成鱼体和游动动画，gardens.js 生成珊瑚礁群落。山顶模型和天象在 summit.js，首次进入时初始化。camp.js 创建露营装备，alpine.js 负责山顶灯光、阴影缓存、山脊空气透视和云海着色。木屋模型、窗户与炉火动画在 cabin.js，屋檐、栈桥装饰与小艇在 lakeside.js。吊舱视角的湖滨街屋、港湾和玻璃楼群在 waterfront.js，场景缩略图在 covers。界面在 template.html，三维场景、程序材质和交互逻辑在 vista.js。build.cjs 将依赖和许可信息嵌入网页。本地 design 目录仅用于存放参考稿，不随仓库分发。
+果冻海的机位、沙滩、帆船和潜水场景在 sea.js，ocean.js 管理海面反射、投影与焦散贴图，dive.js 负责水下光照，medusae.js 创建水母，shoal.js 生成鱼体和游动动画，gardens.js 生成珊瑚礁群落。山顶模型和天象在 summit.js，首次进入时初始化。camp.js 创建露营装备，alpine.js 负责山顶灯光、阴影缓存、山脊空气透视和云海着色。木屋模型、窗户与炉火动画在 cabin.js，屋檐、栈桥装饰与小艇在 lakeside.js。吊舱视角的湖滨街屋、港湾和玻璃楼群在 waterfront.js，场景缩略图在 covers。界面在 template.html，三维场景、程序材质和交互逻辑在 vista.js。build.cjs 生成离线版和网站版，并将依赖和许可信息嵌入网页。本地 design 目录仅用于存放参考稿，不随仓库分发。
 
 修改轮轴高度请查看 hub，吊舱变换在 movePods，车厢近景在 interior，机位在 frame。天空着色器与 cloudMap 控制云层，skyTime 和 palettes 控制时段。water.onBeforeRender 控制倒影更新频率，resize 控制各档分辨率。
 
