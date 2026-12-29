@@ -1111,7 +1111,8 @@ function select(i){
  if(peak||ocean)key.visible=true
  if(!peak&&summit)summit.release()
  if(peak&&!summit)summit=createSummit({renderer,env,common,sky,skyHeader,skyWeather,group,batch,paint,shineMap,forestMat,pinePlane,V,C,solid,frost})
- if(ocean&&!sea)sea=createSea({env,common,sky,group,batch,paint,shineMap,V,C,lights:[hemi,key,bounce]})
+ if(!ocean&&sea)sea.release()
+ if(ocean&&!sea)sea=createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,C,lights:[hemi,key,bounce]})
  if(ocean)updateSea()
  sail.hidden=i!==12
  shoal.hidden=i<13
@@ -1333,7 +1334,7 @@ renderer.setAnimationLoop(()=>{
  $('clock').textContent=fmt(m/60)+':'+fmt(m%60);if(!scrub)$('time').value=m
  }
  frame(dt);skyTime(dt)
- if(angle>=11)sea.update(elapsed,angle,wet)
+ if(angle>=11)sea.update(elapsed,angle,wet,quality)
  else if(angle>=7)summit.update(elapsed,dt,camera,quality)
  else {
   atmosphere()
@@ -1343,6 +1344,6 @@ renderer.setAnimationLoop(()=>{
  if(angle<7&&elapsed>next&&(hour>17||hour<2)&&weather===0){burst();next=elapsed+14+Math.random()*15}
  effects(elapsed,angle>=13?0:wet,angle>=13?0:ice)
  renderer.render(angle>=11?sea.scene:angle>=7?summit.scene:scene,camera)
- finishPark(angle<11&&quality>0)
+ finishPark(quality>0)
  if(firstFrame){firstFrame=false;requestAnimationFrame(resetTimer)}
 })

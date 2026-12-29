@@ -1,8 +1,11 @@
+import {medusae} from './medusae.js'
+import {scattering,waterColumn,sandBed,refractLight} from './dive.js'
+import {lightMap,caustics,sunMask,oceanMirror,illumination} from './ocean.js'
 import {timber, bouquet, random, lathe} from './detail.js'
 import * as T from 'three'
 
 // The shore, boat and two dive sites share the global sky and weather clock.
-export function createSea({env,common,sky,group,batch,paint,shineMap,V,C,lights}){
+export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,C,lights}){
  const scene=new T.Scene(),surface=group(scene),deep=group(scene)
  const lamps=lights.map(l=>l.clone());scene.add(...lamps)
  const state={sway:!matchMedia('(prefers-reduced-motion: reduce)').matches,fish:true}
@@ -13,7 +16,8 @@ export function createSea({env,common,sky,group,batch,paint,shineMap,V,C,lights}
   const o=new T.Mesh(geo,mat);o.position.set(x,y,z);parent.add(o);return o
  }
  const foam={value:-100},splash={value:new T.Vector2()},storm={value:0},mode={value:0}
- const uniforms={...env,foam,splash,storm,mode}
+ const uniforms={...env,foam,splash,storm,mode,lattice:{value:lightMap()},
+  lightDepth:{value:null},depthTransform:{value:null},depthStep:{value:0}}
  const header=common+`
  uniform float time,night,dusk,cloud,foam,storm,mode;
  uniform vec3 rim,sun,midC,topC;
@@ -23,29 +27,21 @@ export function createSea({env,common,sky,group,batch,paint,shineMap,V,C,lights}
  float waves(vec2 q){
   return (.051*sin(q.y*2.5-time*1.67+sin(q.x*.94))+.026*sin(q.x*2.13+q.y*3.1+time*1.32)+.052*sin(q.y*.82-time*1.24))*(1.+storm*.7);
  }
- float caustic(vec2 x){
-  float t=time*.43;
-  vec3 q=vec3(x*.84,t*.42);
-  mat3 m=mat3(-2.,-1.,2.,3.,-2.,1.,1.,2.,2.);
-  vec3 a=m*q*.53,b=m*a*.47,c=m*b*.43;
-  float d=min(length(fract(a)-.5),min(length(fract(b)-.5),length(fract(c)-.5)));
-  return smoothstep(.36,.61,d);
- }
- `
+ `+caustics
  function shader(body,vertex='p=position;',opt={}){
   return new T.ShaderMaterial({uniforms,side:T.DoubleSide,vertexShader:header+`
   void main(){`+vertex+`gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
-  fragmentShader:header+`void main(){`+body+`
+  fragmentShader:header+sunMask+scattering+`void main(){`+body+`
   #include <colorspace_fragment>
   }`,...opt})
  }
  const dome=mesh(surface,sky.geometry,sky.material);dome.renderOrder=-100
  // A continuous sand and water surface. Shore distance governs crest foam, tint and wet sand.
- const grid=new T.PlaneGeometry(2,2,236,236);grid.rotateX(-pi/2)
+ const grid=new T.PlaneGeometry(2,2,236,236)
  const pos=grid.attributes.position
  const extend=u=>u*21+Math.sign(u)*318*abs(u)**5
- for(let i=0;i<pos.count;i++)pos.setXYZ(i,extend(pos.getX(i)),0,extend(pos.getZ(i)))
- const water=mesh(surface,grid,shader(`
+ for(let i=0;i<pos.count;i++)pos.setXYZ(i,extend(pos.getX(i)),extend(pos.getY(i)),0)
+ const water=oceanMirror(grid,header,`
   vec2 q=p.xz;
   vec3 v=normalize(cameraPosition-p);
   float t=time,d=length(cameraPosition-p);
@@ -57,41 +53,67 @@ export function createSea({env,common,sky,group,batch,paint,shineMap,V,C,lights}
   float chop=fb(q*vec2(4.7,9.1)+vec2(3.*ripples,.58*t));
   float grain=hash(floor(q*512.));
   vec3 sand=mix(vec3(.97,.61,.33),vec3(1.,.91,.78),.2+.31*grain+.38*ripples);
+  float sandRipples=sin(37.*q.y+7.*sin(q.x*2.1)+ripples*4.);
+  sand*=.977+.034*sandRipples+.047*(n(q*96.)-.5);
   sand*=.68+.32*smoothstep(.26,1.49,-shore);
-  sand*=1.-.31*exp(-abs(q.x+4.-.36*q.y))*smoothstep(.18,1.,-shore);
-  // Project the palm crown onto the upper beach, with a soft moving penumbra.
-  if(shore<0.){
-   vec2 palm=q-vec2(-3.04+.09*sin(t*.64),3.52);
-   float a=atan(palm.y,palm.x)+.09*ripples;
-   float f=length(palm);
-   float frond=1.-smoothstep(.06,.48,abs(sin(a*5.5+.49*sin(a*4.)+.13*f)));
-   frond*=.42+.58*smoothstep(-.62,.2,sin(f*27.+a*13.));
-   float shade=(.23+.47*frond)*(1.-smoothstep(1.52,3.07+.45*cos(a*7.),f));
-   shade+=.41*smoothstep(1.79,3.34,abs(q.x)+ripples*.52)*smoothstep(.0,1.47,q.y);
-   sand*=mix(vec3(1.),vec3(.27,.45,.66),min(1.,shade)*(1.-.55*cloud));
-  }
-  vec2 uv=q+.32*ripples+.085*chop;
-  float light=caustic(uv*1.76);
-  vec3 shallow=mix(vec3(.39,.96,.83),vec3(.014,.73,.75),smoothstep(.5,6.,shore));
-  vec3 sea=mix(shallow,vec3(.001,.28,.54),depth);
-  sea=mix(sea,vec3(.008,.11,.29),smoothstep(16.,54.,shore));
-  sea+=vec3(.31,.6,.48)*light*(1.-depth)*(.38+.52*ripples);
-  sea*=.79+.44*ripples+.18*(chop-.5);
-  sea=mix(sea,rim,.55*smoothstep(60.,205.,d));
-  sea=mix(sea,vec3(.12,.21,.27),cloud*.59);
-  float fresnel=pow(1.-clamp(v.y,0.,1.),3.4);
-  float mirror=clamp(.27+1.33*(ripples-.48)+.68*(chop-.5),0.,1.);
-  vec3 tint=mix(rim,midC,smoothstep(.04,.36,v.y));
-  sea=mix(sea,tint,fresnel*(.23+mirror*.68));
-  vec3 c=mix(sand,sea,smoothstep(-.12,1.65,edge));
-  c*=mix(vec3(1.),vec3(1.,.56,.48),dusk*.69);
-  c*=mix(vec3(1.),vec3(.038,.062,.147),night);
-  vec2 normal=vec2(ripples-.5,chop-.5);
-  vec3 r=reflect(-v,normalize(vec3(normal.x*.38,1.,normal.y*.71)));
-  float sunlit=max(0.,dot(sun,r));
-  float glints=pow(sunlit,156.)+pow(sunlit,1650.)*2.;
-  float glitter=smoothstep(.764,.91,chop)*smoothstep(.4,.7,ripples);
-  c+=(glints*vec3(1.,.84,.48)+glitter*1.7)*(1.-cloud)*(1.-night)*smoothstep(.0,.3,edge);
+  // The bottom is seen through the moving wave normal. Longer paths absorb
+  // red first, then green, leaving the lagoon's blue offshore.
+  vec2 normal=vec2(.17*(ripples-.5)+.046*cos(q.x*2.13+q.y*3.1+t*1.32),
+                   .24*(chop-.5)+.093*cos(q.y*2.5-t*1.67+sin(q.x*.94))+.04*cos(q.y*.82-t*1.24));
+  normal*=1.+.62*storm;
+  vec3 N=normalize(vec3(normal.x,1.,normal.y));
+  float column=max(.0,shore*.174+.076*(ripples-.5)+swell);
+  vec3 bend=refract(-v,N,.751);
+  float path=min(12.,column/max(.32,-bend.y));
+  vec2 floorUV=q+bend.xz*path;
+  float pools=fb(floorUV*.56);
+  float bed=sin(15.*floorUV.y+3.*sin(floorUV.x*1.8)+6.*pools);
+  float light=caustic(floorUV*1.35);
+  float incoming=(1.-.89*cloud)*(1.-.89*night);
+  float shade=shadowAt(vec3(floorUV.x,shore<0.?p.y:-min(1.3,column),floorUV.y));
+  vec3 trans=exp(-vec3(1.66,.34,.22)*path);
+  vec3 bottom=mix(vec3(.71,.827,.547),vec3(.098,.49,.41),smoothstep(.34,.8,pools)*smoothstep(1.,5.,shore));
+  bottom*=.835+.16*grain+.054*bed+.053*sin(2.1*bed);
+  bottom+=vec3(.69,1.,.83)*light*incoming*(.41+.49*pools);
+  vec3 scatter=mix(vec3(.009,.74,.722),vec3(.002,.154,.399),smoothstep(.8,6.,column));
+  vec3 sea=bottom*trans+scatter*(1.-trans);
+  sea*=.89+.21*ripples;
+  sea=mix(sea,vec3(.072,.207,.264),cloud*.69);
+  sea*=mix(vec3(1.),vec3(.81,.48,.58),.75*dusk);
+  sea*=mix(vec3(1.),vec3(.019,.054,.112),night);
+  sand*=mix(vec3(1.),vec3(1.,.55,.43),.73*dusk);
+  sand*=mix(vec3(1.),vec3(.042,.071,.176),night)*(1.-.47*cloud);
+  float shadow=max(shade,.27*(1.-smoothstep(.2,2.8,abs(q.x+4.-.36*q.y)))*step(shore,0.));
+  vec3 shadowColor=mix(vec3(1.),vec3(.33,.55,.66),shadow*(1.-cloud*.71));
+  sand*=shadowColor;sea*=shadowColor;
+  // Contact under the raised centre of each starfish.
+  float contact=min(length(q-vec2(-1.47,1.63))/.34,min(length(q-vec2(.95,2.15))/.216,length(q-vec2(1.72,1.46))/.211));
+  sand*=1.-.37*exp(-contact*contact*3.9);
+  vec2 uv=reflection.xy/reflection.w;
+  float face=clamp(dot(v,N),0.,1.);
+  float fresnel=.028+.84*pow(1.-face,4.);
+  float amount=mix(.06,.31,smoothstep(.0,.42,v.y))*(.84+.33*storm);
+  vec2 offset=(normal+vec2(.21,.34)*(chop-.5))*vec2(.76,1.)*amount;
+  vec2 sampleUV=clamp(uv+offset,.001,.999);
+  vec3 reflected=texture2D(tDiffuse,sampleUV).rgb;
+  vec3 adj=texture2D(tDiffuse,clamp(sampleUV-offset*.31,.001,.999)).rgb;
+  reflected=mix(reflected,adj,.37);
+  float inside=smoothstep(.0,.05,min(uv.x,1.-uv.x))*smoothstep(.0,.063,min(uv.y,1.-uv.y));
+  reflected=mix(rim*(1.-night*.74),reflected,inside);
+  float sheen=smoothstep(-.28,.47,edge);
+  float weight=clamp(fresnel*(.72+.25*ripples)+.061,.02,.91);
+  weight*=1.-.25*smoothstep(24.,118.,d);
+  sea=mix(sea,reflected,weight);
+  sea=mix(sea,rim*(1.-night*.56),.31*smoothstep(32.,158.,d));
+  sand=mix(sand,reflected,exp(-abs(edge)*2.2)*.34);
+  vec3 c=mix(sand,sea,smoothstep(-.067,1.0,edge));
+  vec3 r=reflect(-v,N);
+  vec3 source=normalize(mix(sun,vec3(-.82,.191,-.84),night));
+  float sunlit=max(0.,dot(source,r));
+  float glints=pow(sunlit,218.)*.64+pow(sunlit,2120.)*2.16;
+  float glitter=smoothstep(.73,.94,chop)*smoothstep(.37,.7,ripples);
+  c+=(glints*mix(vec3(1.,.76,.41),vec3(.38,.73,1.),night)+glitter*.91)*(1.-cloud)*(1.-.52*night)*sheen;
+
   float wash=edge+.18*(ripples-.5)+.16*(chop-.5);
   float lace=(1.-smoothstep(.032,.24,abs(wash)))*(.48+.52*chop);
   lace+=.58*smoothstep(.57,.82,light+.21*grain)*(1.-smoothstep(.08,.61,abs(wash-.08)));
@@ -108,22 +130,14 @@ export function createSea({env,common,sky,group,batch,paint,shineMap,V,C,lights}
   c=mix(c,vec3(1.),clamp(lace+pulse,0.,1.)*(1.-night*.85));
   c+=vec3(.005,.68,1.)*(.94*lace+bio+.23*glitter+2.*pulse)*night*smoothstep(-.38,.24,edge);
   vec2 hull=mat2(.645,.764,-.764,.645)*(q-vec2(1.45,-6.25));
-  float shade=length(hull*vec2(.92,.38));
-  c*=1.-.55*(1.-smoothstep(.56,1.5,shade+.15*ripples));
-  float wake=abs(shade-.96+.23*(chop-.62));
+  float keel=length(hull*vec2(.92,.38));
+  c*=1.-.55*(1.-smoothstep(.56,1.5,keel+.15*ripples));
+  float wake=abs(keel-.96+.23*(chop-.62));
   c+=mix(vec3(.48,.74,.84),vec3(.04,.68,1.),night)*smoothstep(.6,.82,ripples+.2*chop)*(1.-smoothstep(.0,.19,wake));
-  // Reflection of the sail, projected onto its moving vertical plane.
-  vec2 ray=mat2(.645,.764,-.764,.645)*(-v.xz);
-  float path=-hull.x/(abs(ray.x)<.01?.01:ray.x);
-  float altitude=path*v.y+(ripples-.5)*1.43;
-  float along=abs(hull.y+path*ray.y+.75*(chop-.5));
-  float sailMask=(1.-smoothstep(1.9,2.18,along+max(altitude-1.24,0.)*.55))*step(0.,path)*smoothstep(.22,1.,edge);
-  vec3 reflection=mix(vec3(1.,.91,.73),vec3(.81,.29,.19),1.-smoothstep(.14,.39,abs(altitude-2.22)));
-  c=mix(c,reflection*(1.-.91*night),sailMask*mirror*.61*smoothstep(.12,.7,altitude));
-  c=mix(c,rim*(1.-night*.52),.55*smoothstep(84.,265.,d));
+  c=mix(c,rim*(1.-night*.59),.46*smoothstep(84.,265.,d));
   gl_FragColor=vec4(c,1.);
- `,`p=position;float s=p.z-beach(p.x);p.y=max(min(s*.123,1.08),waves(p.xz));`))
- water.frustumCulled=false
+ `,uniforms)
+ surface.add(water)
  const b=batch(surface),{line,orb,add}=b
  const rocky=new T.DodecahedronGeometry(1),cone=new T.ConeGeometry(1,1,6),up=V(0,1,0)
  const rot=(x,y,z)=>new T.Quaternion().setFromEuler(new T.Euler(x,y,z))
@@ -211,14 +225,16 @@ export function createSea({env,common,sky,group,batch,paint,shineMap,V,C,lights}
   if(y>.033)orb([0xffe1ba,0xda9771,0xb88679][i%3],x,y,z,.022+.037*rnd(),.026,.04)
  }
  for(let [x,z,r] of [[-1.47,1.63,.34],[.95,2.15,.216],[1.72,1.46,.211]]){
-  let y=(z-1.48*sin(x*.2)-.44*sin(.89*x)+.037*x*x)*.123+.035
+  const bed=(a,b)=>(b-1.48*sin(a*.2)-.44*sin(.89*a)+.037*a*a)*.123
+  const y=bed(x,z)+.029
   for(let i=0;i<5;i++){
    const a=i*ta/5+x
-   add(cone,0xff7949,x+cos(a)*r*.48,y,z+sin(a)*r*.48,r*.32,r,r*.16,
-    new T.Quaternion().setFromUnitVectors(up,V(cos(a),.12*(sin(a)-cos(a)*.3),sin(a)).normalize()))
+   const rise=bed(x+r*cos(a),z+r*sin(a))-bed(x,z)
+   add(cone,0xff7949,x+cos(a)*r*.48,y+rise*.48-.012,z+sin(a)*r*.48,r*.32,r,r*.16,
+    new T.Quaternion().setFromUnitVectors(up,V(cos(a),rise/r-.04,sin(a)).normalize()))
    for(let k=0;k<6;k++){
     const l=.18+.12*k,X=x+cos(a)*r*l,Z=z+sin(a)*r*l
-    orb(0xffdaa1,X,y+.16*r*(1-l)+r*l*.12*(sin(a)-cos(a)*.3),Z,.012)
+    orb(0xffdaa1,X,bed(X,Z)+(.029+.16*r)*(1-l),Z,.012)
    }
   }
   orb(0xf56e34,x,y,z,.33*r,.061,.33*r)
@@ -308,6 +324,20 @@ export function createSea({env,common,sky,group,batch,paint,shineMap,V,C,lights}
  const brass=0xf7b75d
  hull.add(lathe([[0,0],[.129,0],[.139,.019],[.132,.049],[.12,.058],[.114,.053],[0,.04]],48),brass,-.208,.576,-1.39,1,1,1,null,fittings)
  mesh(boat,new T.CircleGeometry(.117,48),new T.MeshPhongMaterial({map:dial}),-.208,.63,-1.39).rotation.x=-pi/2
+ // Brass cleats and a shaded riding light, attached to the moving mast.
+ for(const s of [-1,1]){
+  const p=rimPoint(.177,s,1)
+  hull.line(brass,p,[p[0],p[1]+.064,p[2]],.027,fittings)
+  hull.line(brass,[p[0],p[1]+.064,p[2]-.078],[p[0],p[1]+.064,p[2]+.078],.019,fittings)
+ }
+ for(let j=0;j<3;j++)hull.line(brass,[0,.927+j*.051,0],[0,.951+j*.051,0],.073,fittings)
+ hull.line(wood,[0,1.62,0],[0,1.62,.463],.019)
+ hull.line(wood,[0,1.62,.407],[0,1.46,.407],.013)
+ hull.line(brass,[0,1.395,.407],[0,1.47,.407],.117,fittings)
+ hull.line(brass,[0,1.135,.407],[0,1.178,.407],.121,fittings)
+ hull.line(0xffe4a0,[0,1.176,.407],[0,1.395,.407],.094,basic)
+ const ridingLight=new T.PointLight(0xffa052,0,3.81,1.48)
+ ridingLight.position.set(0,1.28,.407);boat.add(ridingLight)
  hull.done()
  // Merge static sail and hull strips into a single draw.
  const boatGeo=new T.BufferGeometry()
@@ -316,27 +346,7 @@ export function createSea({env,common,sky,group,batch,paint,shineMap,V,C,lights}
 
 
  // The two dive sites use a separate seafloor and a scattering sky viewed from below.
- const abyss=mesh(deep,sky.geometry,shader(`
-  vec3 d=normalize(p-cameraPosition);
-  float level=smoothstep(-.65,.85,d.y);
-  float dim=(1.-.67*night)*(1.-.53*cloud);
-  vec3 tint=mix(vec3(.001,.012,.082),vec3(.006,.46,.59),pow(level,1.55));
-  tint=mix(tint,vec3(.012,.043,.18)+vec3(.042,.18,.32)*level,mode*.66);
-  vec2 uv=d.xz/(.36+max(.001,d.y));
-  float rip=fb(uv*vec2(5.,12.)+time*.09);
-  float surf=smoothstep(.48,.89,d.y+.12*rip);
-  float line=caustic(uv*4.+.68*rip);
-  float light=exp(-length(d-normalize(vec3(-.28,.8,-1.)))*2.2);
-  float a=atan(d.x+.29*d.y,-d.z);
-  float ray=n(vec2(19.*a,time*.062))*.62+.23*n(vec2(91.*a,time*.077))+.15*n(vec2(203.*a,0.));
-  vec3 c=tint+vec3(.08,.52,.72)*light*(.53+.91*surf+line*surf);
-  c+=vec3(.29,.65,.8)*surf*(.3*rip+.27*line);
-  c+=vec3(.12,.43,.5)*pow(ray,3.)*smoothstep(-.51,.6,d.y)*(.52+light);
-  c*=dim*mix(vec3(1.),vec3(.96,.53,.67),dusk*.51);
-  c*=mix(vec3(.46,.86,.93),vec3(.31,.26,.52),mode);
-  c=mix(c,mix(vec3(.002,.05,.109),vec3(.002,.009,.049),mode)*dim,1.-smoothstep(-.21,.17,d.y));
-  gl_FragColor=vec4(c,1.);
- `))
+ const abyss=mesh(deep,sky.geometry,shader(waterColumn))
  abyss.renderOrder=-100
  const floor=new T.PlaneGeometry(110,110,105,105);floor.rotateX(-pi/2)
  const floorY=(x,z)=>-3.08+.42*sin(x*1.28+z*.28)+.19*cos(z*1.42)
@@ -344,14 +354,7 @@ export function createSea({env,common,sky,group,batch,paint,shineMap,V,C,lights}
   let p=floor.attributes.position
   p.setY(i,floorY(p.getX(i),p.getZ(i)))
  }
- const seabed=mesh(deep,floor,shader(`
-  float l=caustic(p.xz*1.17+.28*fb(p.xz+time*.24));
-  vec3 c=mix(vec3(.016,.25,.31),vec3(.24,.83,.73),l*.77+.3*fb(p.xz));
-  float dist=length(p-cameraPosition);
-  vec3 fog=mix(vec3(.002,.05,.109),vec3(.002,.009,.049),mode)*(1.-.67*night)*(1.-.53*cloud);
-  c*=(1.-mode*.75)*(1.-night*.74)*(1.-.44*cloud);
-  gl_FragColor=vec4(mix(c,fog,smoothstep(4.,23.,dist)),1.-smoothstep(14.,35.,dist));
- `))
+ const seabed=mesh(deep,floor,shader(sandBed))
  seabed.material.transparent=true;seabed.renderOrder=-10
  const reef=group(deep),coral=batch(reef)
  const reefStone=new T.IcosahedronGeometry(1,1),rp=reefStone.attributes.position
@@ -362,16 +365,13 @@ export function createSea({env,common,sky,group,batch,paint,shineMap,V,C,lights}
  }
  const limestone=new T.MeshPhongMaterial({shininess:7,specular:0x204058})
  limestone.onBeforeCompile=shader=>{
-  shader.uniforms.current=env.time
   shader.vertexShader='varying vec3 stone;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
    stone=(instanceMatrix*vec4(position,1.)).xyz;`)
-  shader.fragmentShader=common+'varying vec3 stone;uniform float current;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+  shader.fragmentShader=common+'varying vec3 stone;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
    vec2 p=stone.xz+stone.y*vec2(.64,1.03);
    float moss=fb(3.*p)+.26*n(26.*p);
    diffuseColor.rgb*=.38+.75*moss;
-   diffuseColor.rgb+=vec3(.025,.19,.119)*smoothstep(.61,.85,moss);
-   float ripples=abs(n(3.*p+.28*current)-.46);
-   diffuseColor.rgb+=vec3(.09,.24,.18)*(1.-smoothstep(0.,.092,ripples))*(.19+.44*moss);`)
+   diffuseColor.rgb+=vec3(.025,.19,.119)*smoothstep(.61,.85,moss);`)
  }
  const porcelain=new T.MeshPhongMaterial({shininess:26,specular:0x244575,emissive:0x09062a})
  function fork(p,r,h,a,c,n){
@@ -411,6 +411,27 @@ export function createSea({env,common,sky,group,batch,paint,shineMap,V,C,lights}
   }else for(let j=0;j<9;j++){
    const w=(.12+rnd()*.31)*r
    coral.add(plate,i%4===2?0x3fbeb3:0xeb835e,x+.57*r*sin(j*2.4),y+r*.52+j*.063,z+.5*r*cos(j*2.4),w,.135,w,rot(.18*sin(j),j,.13*cos(j)),sponge)
+  }
+ }
+ // Anemones and weathered stones along the edges of the sand.
+ const reefRand=random(532),pebble=new T.IcosahedronGeometry(1)
+ const crown=new T.IcosahedronGeometry(1,1)
+ const tips=new T.MeshPhongMaterial({shininess:51,specular:0x715061})
+ for(let i=0;i<173;i++){
+  const x=(i%2?1:-1)*(.81+2.03*reefRand()),z=3.26-reefRand()*13
+  const r=.021+.132*reefRand()**2
+  coral.add(pebble,[0x8992ab,0x306689,0x4a9e8c,0x98cac5][i%4],x,floorY(x,z),z,r,r*.5,r*.72,rot(0,i,.34),limestone)
+ }
+ for(const [x,z,h] of [[-2.21,-1.36,.59],[2.07,-1.19,.54],[-2.11,-3.79,.83],[2.61,-4.63,.71],[-3.46,.09,.93],[3.79,-.56,.85]]){
+  const y=floorY(x,z)
+  coral.add(reefStone,0x214762,x,y,z,h,h,h*.82,rot(.18,x,.27),limestone)
+  for(let j=0;j<32;j++){
+   const a=j*2.39996,r=Math.sqrt(j/32),dx=h*.71*r*cos(a),dz=h*.55*r*sin(a)
+   const t=y+h*(.73-.24*r*r),len=h*(.81+.21*reefRand()-.37*r)
+   const tip=[x+1.29*dx+.092*cos(a),t+len,z+1.27*dz]
+   coral.line(x>0?0xe77990:0xbc559e,[x+dx,t,z+dz],tip,.031*h+.011,porcelain)
+   const w=.046*h+.015
+   coral.add(crown,x>0?0xffcd70:0xffa8e3,...tip,w,w*1.28,w,null,tips)
   }
  }
  // Tapered blades of kelp sway as the current changes.
@@ -464,12 +485,13 @@ export function createSea({env,common,sky,group,batch,paint,shineMap,V,C,lights}
  function instances(geo,count,mat=fishMat){
   const m=new T.InstancedMesh(geo,mat,count);m.frustumCulled=false;school.add(m);return m
  }
- const count=42,body=instances(bodyGeo,count,flank),dorsal=instances(tailGeo,count),fin=instances(tailGeo,count)
+ const count=50,body=instances(bodyGeo,count,flank),dorsal=instances(tailGeo,count),fin=instances(tailGeo,count)
  for(let i=0;i<count;i++){
   const j=i%3,color=C([0xff9831,0x40cbf9,0xffd956][j])
   body.setColorAt(i,color);fin.setColorAt(i,color);dorsal.setColorAt(i,color)
 
-  swimmers.push([rnd()*6,rnd()*ta,rnd()*.19+.113,1+rnd()*.18])
+  const pick=i<42?rnd:reefRand
+  swimmers.push([pick()*6,pick()*ta,pick()*.19+.113,1+pick()*.18])
  }
  function pose(m,i,x,y,z,w,h,d,a=0,tilt=0){
   dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.rotation.set(0,a,tilt);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix)
@@ -479,6 +501,17 @@ export function createSea({env,common,sky,group,batch,paint,shineMap,V,C,lights}
 
   for(let i=0;i<body.count;i++){
    const [u,phase,r,speed]=swimmers[i],j=i%3,s=j===1?-1:1
+   // A small group circles above the sand channel, even in portrait view.
+   if(i>=42){
+    const a=t*.31+(i-42)*ta/8,dx=1.91*cos(a),dz=.92*sin(a)
+    const x=1.91*sin(a),z=-2.1-.92*cos(a)
+    const y=-.55+.81*sin(phase)+.24*cos(t*.76+i)
+    const heading=Math.atan2(-dz,dx)
+    pose(body,i,x,y,z,r,r*.57,r*.35,heading)
+    pose(dorsal,i,x-.12*r*cos(heading),y+.49*r,z+.12*r*sin(heading),.48*r,.39*r,.11*r,heading,.41)
+    pose(fin,i,x-1.12*r*cos(heading),y,z+1.12*r*sin(heading),r*.49,r*.74,r*.13,heading+.46*sin(phase+t*9),-pi/2)
+    continue
+   }
    const x=s*((u+9+t*.87+.57*sin(t*speed*.76+phase)+3*j)%26-13),y=.04+1.04*sin(phase)+.25*sin(t*1.4+phase)+.19*j-mode.value*1.39,z=-1.09-2.01*j-1.82*cos(phase)+.6*sin(.5*t+u)+mode.value*.82
    pose(body,i,x,y,z,r,r*.57,r*.35,s<0?pi:0)
    pose(dorsal,i,x-.12*s*r,y+.53*r,z,.51*r,.43*r,.11*r,0,s*.41)
@@ -486,84 +519,33 @@ export function createSea({env,common,sky,group,batch,paint,shineMap,V,C,lights}
   }
   for(const m of school.children)m.instanceMatrix.needsUpdate=true
  }
- // Bell mesh, eight radial canals, scalloped margins and trailing ribbons.
- const jelly=group(deep),pods=[]
- const bell=new T.PlaneGeometry(1,1,56,24)
- const tentacles=new T.PlaneGeometry(1,1,1,37)
- const uv=tentacles.attributes.uv,cords=[],uvs=[],indices=[]
- for(let i=0;i<22;i++){
-  const start=cords.length/3
-  for(let j=0;j<uv.count;j++){
-   cords.push(i,0,0);uvs.push(uv.getX(j),uv.getY(j))
-  }
-  for(const n of tentacles.index.array)indices.push(n+start)
- }
- const ribbons=new T.BufferGeometry();ribbons.setAttribute('position',new T.Float32BufferAttribute(cords,3))
- ribbons.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));ribbons.setIndex(indices)
- const hues=[0xdf53ff,0x38e6fa,0xff7299,0x995aff],jMat=[]
- for(let j=0;j<4;j++){
-  const mat=(vertex,fragment)=>new T.ShaderMaterial({
-   transparent:true,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending,
-   uniforms:{time:env.time,hue:{value:C(hues[j])}},
-   vertexShader:`uniform float time; varying vec2 tex;varying vec3 norm,eye;
-   void main(){tex=uv;float t=time*1.74+modelMatrix[3].x*.7;
-    float beat=sin(t)+.19*sin(2.*t);
-    vec3 v;`+vertex+`
-    vec4 m=modelViewMatrix*vec4(v,1.);eye=-m.xyz;gl_Position=projectionMatrix*m;}`,
-   fragmentShader:`uniform vec3 hue;varying vec2 tex;varying vec3 norm,eye;
-    void main(){`+fragment+`}`
-  })
-  const cap=mat(`
-   float a=uv.x*6.2831853,phi=uv.y*1.86;
-   float lip=pow(uv.y,6.);
-   float r=sin(phi)*(.94+.078*beat)*(1.+.026*cos(16.*a)*lip+.021*sin(8.*a));
-   float h=.21+cos(phi)*(.78-.057*beat)+.076*sin(16.*a)*lip;
-   v=vec3(r*cos(a),h,r*sin(a));
-   norm=normalMatrix*vec3(sin(phi)*cos(a),cos(phi),sin(phi)*sin(a));`,`
-   float a=tex.x*6.2831853;
-   float fres=pow(1.-abs(dot(normalize(eye),normalize(norm))),2.);
-   float rim=smoothstep(.82,1.,tex.y);
-   float canals=pow(.5+.5*cos(8.*a+.32*sin(12.*tex.y)),18.);
-   float dots=smoothstep(.89,1.,sin(a*48.)*sin(97.*tex.y))*smoothstep(.42,.83,tex.y);
-   float l=.111+.34*fres+.148*canals+.36*rim+dots*.64;
-   gl_FragColor=vec4(mix(hue,vec3(.86,.95,1.),.038+fres*.26+rim*.21),l);
-  `)
-  const tails=mat(`
-   float k=position.x;
-   float a=k*2.39996,u=1.-uv.y;
-   float thin=step(5.5,k);
-   float r=(.21+.47*thin)*(.95+.082*beat);
-   float len=mix(1.54,2.33,thin)*(.86+.31*sin(k*41.52));
-   float w=mix(.19+.07*cos(u*42.+a),.016,thin)*(1.-.84*u);
-   v=vec3(cos(a)*r+.19*u*sin(3.*u+t*.4+a)+.21*u*u*sin(t*.81+u*4.),.17-len*u+.048*sin(t-6.*u),sin(a)*r+.22*u*sin(u*6.+a+t));
-   float twist=mix(u*16.+a,t*.38+a,thin);
-   v+=vec3(cos(twist),0.,sin(twist))*(uv.x-.5)*w;
-   norm=vec3(thin,0.,0.);`,`
-    float lace=.58+.42*sin(52.*tex.y+cos(6.*tex.x));
-    float f=mix(.52*lace,.76,norm.x)*smoothstep(0.,.58,tex.y);
-    gl_FragColor=vec4(mix(hue,vec3(.65,.83,1.),.31),f);
-   `)
-  const glow=new T.SpriteMaterial({map:shineMap,color:hues[j],depthWrite:false,opacity:.26,blending:T.AdditiveBlending})
-  jMat.push([cap,tails,glow])
- }
- for(let i=0;i<20;i++){
-  const g=group(jelly),[cap,tails,glow]=jMat[i%4]
-  for(const [geo,m] of [[bell,cap],[ribbons,tails]])mesh(g,geo,m).frustumCulled=false
-  const halo=new T.Sprite(glow);halo.scale.setScalar(4.5);halo.position.y=.39;g.add(halo)
-  const [x,y,z,s]=[[-.59,1.12,-.84,1.25],[2.55,.41,-2.92,.82],[-3.8,-.11,-2,.69],[4.87,2.82,-5,.72]][i]||[(i%2?1:-1)*(3.12+rnd()*11),rnd()*6-1,-6-rnd()*13,.32+rnd()*.64]
-  g.scale.setScalar(s)
-  pods.push({g,x,y,z})
- }
+ const jelly=group(deep)
+ const pods=medusae({jelly,group,mesh,uniforms,C,rnd,paint})
+ const gleam=new T.PointLight(0xc969ff,0,5.9,1.45)
+ jelly.add(gleam)
  const motes=new T.BufferGeometry(),points=new T.Float32BufferAttribute(new Float32Array(760*3),3)
  motes.setAttribute('position',points)
- const plankton=new T.Points(motes,new T.PointsMaterial({map:shineMap,size:.083,color:0x9cfbff,transparent:true,depthWrite:false,blending:T.AdditiveBlending}))
+ const glowTex=paint(128,128,c=>{
+  const g=c.createRadialGradient(64,64,0,64,64,63)
+  for(let [u,a] of [[0,1],[.079,.94],[.16,.46],[.35,.18],[1,0]])g.addColorStop(u,'rgba(255,255,255,'+a+')')
+  c.fillStyle=g;c.fillRect(0,0,128,128)
+ })
+ const plankton=new T.Points(motes,new T.PointsMaterial({map:glowTex,size:.094,color:0xc0ffff,transparent:true,depthWrite:false,blending:T.AdditiveBlending}))
  plankton.frustumCulled=false;deep.add(plankton)
  const bubbles=group(deep),bubbleTex=paint(64,64,c=>{
+  const iris=c.createRadialGradient(32,32,3,32,32,29)
+  iris.addColorStop(0,'#bfd5ff00');iris.addColorStop(.66,'#e6f6ff08');iris.addColorStop(1,'#8befff76')
+  c.fillStyle=iris;c.fillRect(0,0,64,64)
+  c.strokeStyle='#ffbbefa3';c.lineWidth=3;c.beginPath();c.arc(32,32,25,.53,1.67);c.stroke()
   c.strokeStyle='#93f1ffb0';c.lineWidth=2.2;c.beginPath();c.arc(32,32,29,0,ta);c.stroke()
   c.strokeStyle='#ffffff';c.lineWidth=5;c.beginPath();c.arc(32,32,23,3.78,4.62);c.stroke()
  })
  const bubbleMat=new T.SpriteMaterial({map:bubbleTex,blending:T.AdditiveBlending,depthWrite:false,transparent:true})
  for(let i=0;i<26;i++)bubbles.add(new T.Sprite(bubbleMat))
+ const current=new T.BufferGeometry(),stream=new T.Float32BufferAttribute(new Float32Array(90),3)
+ current.setAttribute('position',stream)
+ const currents=new T.Points(current,new T.PointsMaterial({map:bubbleTex,size:.076,color:0xacefff,opacity:.71,transparent:true,depthWrite:false,blending:T.AdditiveBlending}))
+ currents.frustumCulled=false;deep.add(currents)
  const origin=V(),lateral=V()
  let bubbleStart=-100
  function trigger(t,camera,under){
@@ -590,29 +572,40 @@ export function createSea({env,common,sky,group,batch,paint,shineMap,V,C,lights}
    camera.position.copy(boat.localToWorld(V(0,1.23,-.56)))
    target.copy(boat.localToWorld(V(0,.306,-5.03)));camera.fov=narrow?84:67
   }else if(i===13){
-   camera.position.set(0,-.42,5.6);target.set(0,.14,-4);camera.fov=narrow?82:62
+   camera.position.set(0,-.51,5.6);target.set(0,.37,-4);camera.fov=narrow?82:62
   }else{
-   camera.position.set(-.15,.07,5.72);target.set(-.36,1.12,-4.8);camera.fov=narrow?77:57
+   camera.position.set(-.15,.07,5.72);target.set(narrow?-.77:-.36,1.39,-4.8);camera.fov=narrow?77:57
   }
  }
+ ;[limestone,porcelain,sponge,km,fishMat,flank,tips].forEach((m,i)=>refractLight(m,uniforms,i))
+ const lighting=illumination({scene,lamps,surface,reef,water,seabed,uniforms})
  const fog=new T.FogExp2(0x167199,.071)
- function update(t,i,wet){
+ function update(t,i,wet,quality){
   const under=i>=13
   surface.visible=!under;deep.visible=under
   mode.value=+(i===14);storm.value=wet
   for(let j=0;j<lamps.length;j++){
    const l=lamps[j],src=lights[j]
-   l.position.copy(src.position);l.intensity=src.intensity
+   if(j!==1)l.position.copy(src.position)
+   l.intensity=src.intensity
    l.color.copy(src.color);if(l.groundColor)l.groundColor.copy(src.groundColor)
    if(under){
-    l.color.lerp(C(0x74ecff),.6);l.intensity*=(1.23-env.night.value*.19)*(1.-.62*mode.value)
+    l.color.lerp(C(0x74ecff),.6);l.intensity*=(1.19-env.night.value*.33)*(1.-.43*mode.value)
    }
   }
+  lighting.update(renderer,i,quality)
   scene.fog=under?fog:null
-  if(!under)return
+  if(!under){
+   ridingLight.intensity=.046+.44*env.dusk.value+1.41*env.night.value
+   basic.color.setScalar(.86+.76*env.night.value)
+   return
+  }
+  lamps[1].intensity*=1.13
+  tips.emissive.set(0xff65af).multiplyScalar(.12+.26*mode.value+.19*env.night.value)
+  porcelain.emissive.set(0xff589e).multiplyScalar(.047+.078*mode.value)
   km.color.setScalar((1.-mode.value*.58)*(1.-env.night.value*.58))
-  fog.color.copy(C(0x075882).lerp(C(0x10215d),mode.value)).multiplyScalar((1.-.64*env.night.value)*(1.-.46*env.cloud.value))
-  fog.density=.062+mode.value*.022
+  fog.color.copy(C(0x005477).lerp(C(0x071e53),mode.value)).multiplyScalar((1.-.64*env.night.value)*(1.-.46*env.cloud.value))
+  fog.density=.088+mode.value*.014
   reef.position.y=i===14?-.18:0
   school.visible=state.fish
   if(state.fish)swim(t)
@@ -621,8 +614,17 @@ export function createSea({env,common,sky,group,batch,paint,shineMap,V,C,lights}
    g.position.set(x+.38*sin(t*.32+k*6.14),y+.29*sin(t*.74+k*2.29)+.07*sin(t*1.74+x*.7),z+.24*sin(.28*t+k))
    g.rotation.z=.17*cos(k+t*.42)
   })
+  if(jelly.visible){
+   gleam.position.copy(pods[0].g.position)
+   gleam.intensity=(2.67+env.night.value*1.73)*(1+.22*sin(t*1.62))
+  }
   for(let k=0;k<760;k++)points.setXYZ(k,13*sin(k*7.28)+.26*sin(t*.43+k),((k*39.37+t*.133)%13)-4,12*cos(17.32*k)-4)
   points.needsUpdate=true
+  for(let k=0;k<stream.count;k++){
+   const f=(k*.614+t*(.158+.026*sin(k)))%1
+   stream.setXYZ(k,(k%2?1:-1)*(1.13+1.28*Math.abs(cos(k*2.1)))+.176*sin(k+7.*f),-2.3+f*7.,-3.1+2.66*cos(k*17.))
+  }
+  stream.needsUpdate=true
   const age=t-bubbleStart
   bubbles.visible=age<4.2
   if(bubbles.visible)bubbles.children.forEach((o,k)=>{
@@ -632,6 +634,6 @@ export function createSea({env,common,sky,group,batch,paint,shineMap,V,C,lights}
    o.scale.setScalar(.08+.065*sin(17*k))
   })
  }
- return {scene,state,trigger,frame,update}
+ return {scene,state,trigger,frame,update,release:lighting.release}
 }
 
