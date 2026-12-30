@@ -20,7 +20,7 @@ async function recording(source){
 export function setupAmbience(){
  const byId=id=>document.getElementById(id)
  const button=byId('speaker'),volume=byId('volume'),status=byId('soundStatus')
- let festival,audio,master,filter,channels,requested=false,loading=false,stopTimer
+ let bell,ring,festival,audio,master,filter,channels,requested=false,loading=false,stopTimer
  let previous=0
  const shapes={
   on:'M15 8q4 4 0 8m3-11q7 7 0 14',
@@ -41,7 +41,7 @@ export function setupAmbience(){
   if(!master)return
   const audible=requested&&!document.hidden
   master.gain.setTargetAtTime(audible?Number(volume.value)*.01:0,audio.currentTime,.045)
-  if(!audible)festival?.silence()
+  if(!audible){festival?.silence();ring?.stop()}
   if(!audible)stopTimer=setTimeout(()=>{if(!requested||document.hidden)audio.suspend().catch(()=>{})},270)
  }
  async function enable(){
@@ -125,6 +125,27 @@ export function setupAmbience(){
   ]
   channels.forEach((node,i)=>node.gain.setTargetAtTime(levels[i]??0,audio.currentTime,.38))
  }
+ // A single struck bell for a requested stop. Reuse the same buffer on later trips.
+ mix.arrival=()=>{
+  if(!requested||!channels||document.hidden||audio.state!=='running')return
+  if(!bell){
+   const rate=24000
+   bell=audio.createBuffer(1,rate*1.3,rate)
+   const data=bell.getChannelData(0)
+   for(let i=0;i<data.length;i++){
+    const t=i/rate,w=t*2*Math.PI*721
+    const body=Math.sin(w)*.13+Math.sin(w*1.004)*.053
+    const strike=.066*Math.sin(w*2.46)*Math.exp(-10*t)
+    data[i]=(body+strike)*Math.min(1,t*150)*Math.exp(-4.5*t)*Math.min(1,(1.3-t)*25)
+   }
+  }
+  ring?.stop()
+  const source=audio.createBufferSource()
+  source.buffer=bell;source.connect(master)
+  source.onended=()=>{source.disconnect();if(ring===source)ring=null}
+  ring=source;source.start()
+ }
+ mix.stopLift=()=>ring?.stop()
  mix.cue=(...args)=>{
   if(!requested||!channels||document.hidden||audio.state!=='running')return
   if(!festival)festival=festivalBus(audio,master)

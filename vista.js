@@ -1043,6 +1043,7 @@ const lightPark=wheelLighting(renderer,scene,key,water,[base,wheel,cabinSet,appr
 let summit,sea,meadow,lift,festival
 const paths={
 speed:'M2 17a10 10 0 1 1 20 0M12 14l5-6M10 15a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+levels:'M5 4h3v3H5zM16 4h3v3h-3zM5 11h3v3H5zM16 11h3v3h-3zM5 18h3v3H5zM16 18h3v3h-3z',
 lift:'M3 21V6h18v15Zm9-15v15M8 3l2-2 2 2m2-2 2 2 2-2',
 replay:'M3 11a9 9 0 1 1 2 7M3 4v7h7',
 flip:'M6 20V4L2 8m4-4 4 4m8-4v16l-4-4m4 4 4-4',
@@ -1147,7 +1148,9 @@ const turnLift=addButton('actions','换向','flip',()=>{lift.reverse();liftUI()}
 const speedLift=addButton('actions','','speed',()=>{const s=lift.state;s.speed=s.speed===1?2:s.speed===2?.5:1;liftUI()})
 let liftLabel=''
 function liftUI(){
- const {level,dir,running,speed}=lift.state
+ const {level,dir,running,speed,target}=lift.state
+ const destination=target===null?'选层':'到 '+target+'F'
+ if(chooseLift.textContent!==destination)chooseLift.innerHTML=icon('levels')+destination
  const label=(running?'停靠':'继续')+' '+level+'F'
  if(label===liftLabel&&speedLift.textContent===speed+'×'&&turnLift.dataset.dir===String(dir))return
  liftLabel=label
@@ -1175,7 +1178,34 @@ function festivalUI(){
  styleShow.innerHTML=icon('boom')+forms[form]
  styleShow.title='切换造型并放一发烟花'
 }
+const floors=$('floors'),floorInput=$('floorInput')
+function floorPreview(n){
+ floorInput.value=n
+ $('floorNumber').textContent=n+' F'
+ for(const b of $('stops').children)b.setAttribute('aria-pressed',Number(b.dataset.floor)===n)
+}
+const chooseLift=addButton('actions','选层','levels',()=>{
+ closeMenus()
+ floorPreview(lift.state.target??lift.state.level)
+ floors.showModal()
+})
+chooseLift.id='chooseLift'
+chooseLift.setAttribute('aria-haspopup','dialog')
+floorInput.oninput=()=>floorPreview(+floorInput.value)
+for(const b of $('stops').children)b.onclick=()=>floorPreview(+b.dataset.floor)
+floors.onclick=e=>{
+ if(e.target!==floors)return
+ const rect=floors.getBoundingClientRect()
+ if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)floors.close()
+}
+$('floorClose').onclick=()=>floors.close()
+for(const id of ['floorJump','floorRide'])$(id).onclick=()=>{
+ lift.visit(+floorInput.value,id==='floorJump')
+ liftUI();floors.close()
+}
+floors.onclose=()=>showUI()
 function select(i){
+ if(floors.open)floors.close()
  if(i!==angle && !matchMedia('(prefers-reduced-motion: reduce)').matches){
   $('view').animate([{opacity:.4},{opacity:1}],{duration:370,easing:'ease-out'})
  }
@@ -1191,9 +1221,9 @@ function select(i){
  if(show&&!festival)festival=createFestival({env,sky,paint,V,C,group,batch,common,forestMat,pinePlane,cue:(...args)=>mixAmbience.cue(...args)})
  pauseShow.hidden=replayShow.hidden=styleShow.hidden=nightShow.hidden=!show
  if(show)festivalUI()
- if(!high&&lift)lift.release()
+ if(!high&&lift&&areaOf(angle)===5){mixAmbience.stopLift();lift.release()}
  if(high&&!lift)lift=createLift({env,sky,paint,V,C,group,batch,common})
- stopLift.hidden=turnLift.hidden=speedLift.hidden=!high||i===22
+ chooseLift.hidden=stopLift.hidden=turnLift.hidden=speedLift.hidden=!high||i===22
  sparks.m.material.size=high?.205:.121
  if(high)liftUI()
  if(!field&&meadow)meadow.release()
@@ -1276,7 +1306,7 @@ function closeMenus(){sceneMenu(false);prefs.hidden=true;$('weather').hidden=tru
 function resetTimer(){
  clearTimeout(idleTimer)
  if(autoHide)idleTimer=setTimeout(()=>{
- if(pointers.size||scrub||!$('scenes').hidden||!prefs.hidden||!$('weather').hidden||document.activeElement?.matches(':focus-visible'))return
+ if(floors.open||pointers.size||scrub||!$('scenes').hidden||!prefs.hidden||!$('weather').hidden||document.activeElement?.matches(':focus-visible'))return
  hud.classList.add('hide')
  },7200)
 }
@@ -1424,7 +1454,10 @@ renderer.setAnimationLoop(()=>{
  lastMinute=m
  $('clock').textContent=fmt(m/60)+':'+fmt(m%60);if(!scrub)$('time').value=m
  }
- if(angle>=19&&angle<23){lift.advance(dt,angle);liftUI()}
+ if(angle>=19&&angle<23){
+  if(lift.advance(dt,angle))mixAmbience.arrival()
+  liftUI()
+ }
  frame(dt);skyTime(dt)
  if(angle>=23)festival.update(elapsed,dt,camera,wet,quality)
  else if(angle>=19)lift.update(elapsed,wet,quality)

@@ -140,7 +140,33 @@ footer{padding-bottom:max(env(safe-area-inset-bottom),clamp(14px,1.9vw,30px))}
 @media(min-width:586px) and (max-width:850px){#scenes{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:375px){#actions.alpine button{font-size:11px;padding:0 5px;gap:3px}}
 @media(max-height:430px){#scenes button{height:clamp(44px,calc((100dvh - 168px)/3),74px)}}
+#floors{color:#fff6e5;padding:16px 20px 20px;background:linear-gradient(140deg,#1c304cf5,#181831f0);width:min(342px,92vw);max-height:94dvh}
+#floors::backdrop{background:#070c202e}
+#floors .row{justify-content:space-between}
+#floorTitle{font-size:15px;letter-spacing:.12em}
+#floorClose{padding:0;width:34px;height:34px}
+#floorNumber{display:block;text-align:center;letter-spacing:.06em;font:34px Georgia;color:#ffdf9f}
+#floorInput{width:100%;margin:2px 0;height:32px;accent-color:#ffd294}
+#stops{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:6px 0 18px}
+#stops button{flex-direction:column;gap:3px;height:56px;background:#ffffff0b;border:1px solid #fff2}
+#stops small{font-size:11px;opacity:.77}
+#stops button:hover,#stops button[aria-pressed=true]{background:#ffdd9c25;color:#ffe0ab;border-color:#ffdd9caa}
+#floors .row:last-child button{flex:1;height:38px}
+#floorJump{border:1px solid #fff4}
+@media(prefers-reduced-motion:reduce){#floorRide{display:none}}
 </style>
+<dialog id="floors" class="glass" aria-labelledby="floorTitle">
+ <div class="row"><label id="floorTitle" for="floorInput">选择停靠楼层</label><button id="floorClose" aria-label="取消选层"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button></div>
+ <output id="floorNumber" for="floorInput">24 F</output>
+ <input type="range" id="floorInput" min="1" max="68" step="1" value="24" autofocus>
+ <div id="stops">
+  <button data-floor="1">1F<small>江畔</small></button>
+  <button data-floor="24">24F<small>桥景</small></button>
+  <button data-floor="46">46F<small>楼群</small></button>
+  <button data-floor="68">68F<small>云端</small></button>
+ </div>
+ <div class="row"><button id="floorJump">直接到达</button><button id="floorRide" class="on">乘梯前往</button></div>
+</dialog>
 <canvas id="view"></canvas>
 <div id="hud"><header><button class="logo glass" id="places" title="切换场景" aria-expanded="false" aria-controls="scenes"><span><b>栖光漫游</b><small id="place">星湾摩天轮</small></span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
 <div id="scenes" class="glass" hidden><strong>栖光漫游 <span>DRIFTLIGHT</span></strong></div>
