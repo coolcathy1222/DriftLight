@@ -72,8 +72,28 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
   vec3 sand=mix(vec3(.97,.61,.33),vec3(1.,.91,.78),.2+.31*grain+.38*ripples);
   float sandRipples=sin(37.*q.y+7.*sin(q.x*2.1)+ripples*4.);
   sand*=.977+.034*sandRipples+.047*(n(q*96.)-.5);
-  if(bay>.5)sand=mix(vec3(.78,.577,.37),vec3(1.,.947,.826),.42+.27*grain+.28*ripples);
-  sand*=.68+.32*smoothstep(.26,1.49,-shore);
+  if(bay>.5 && shore<1.3){
+   // Stationary wind ripples and fine shell grit. Keep the wrack line above
+   // the moving foam so the damp strip is still visible as the wave recedes.
+   float dune=fb(q*vec2(2.6,1.84));
+   float grit=n(q*87.)+.45*grain;
+   float bank=shore+.27*(dune-.5)+.11*(grit-.6);
+   float wet=1.-smoothstep(.29,.98,-bank);
+   float ridge=sin(45.*shore+8.*dune+2.1*q.y);
+   float wrack=1.-smoothstep(.014,.095,abs(bank+.84));
+   sand=mix(vec3(.87,.711,.488),vec3(1.,.95,.84),smoothstep(.1,1.,dune+.21*grit));
+   sand*=.945+.119*grit+.027*ridge*(1.-wet)-.09*wrack;
+   sand*=mix(vec3(1.),vec3(.722,.645,.56),wet);
+   sand*=1.-.26*smoothstep(.93,1.32,grit)*(.37+wrack);
+   // Ambient contact beneath the timber walkway, porch and treeline.
+   float k=(q.y+3.03)/9.32;
+   float path=abs(q.x+5.64-2.74*k+.32*sin(6.28318*k));
+   float deck=(1.-smoothstep(.51,1.06,path))*smoothstep(-.06,.03,k)*(1.-smoothstep(1.2,1.28,k));
+   vec2 porch=max(abs(q-vec2(-5.64,-6.9))-vec2(1.86,1.84),0.);
+   float house=1.-smoothstep(.0,1.33,length(porch));
+   float plants=1.-smoothstep(-7.9,-5.48,q.x-dune*.83);
+   sand*=1.-max(.54*deck,max(.68*house,.63*plants));
+  }else sand*=.68+.32*smoothstep(.26,1.49,-shore);
   // The bottom is seen through the moving wave normal. Longer paths absorb
   // red first, then green, leaving the lagoon's blue offshore.
   vec2 normal=vec2(.17*(ripples-.5)+.046*cos(q.x*2.13+q.y*3.1+t*1.32),
@@ -115,15 +135,16 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
   float shadow=max(shade,.27*(1.-smoothstep(.2,2.8,abs(q.x+4.-.36*q.y)))*step(shore,0.));
   if(bay>.5)shadow=shade;
   vec3 shadowColor=mix(vec3(1.),vec3(.33,.55,.66),shadow*(1.-cloud*.71));
+  if(bay>.5)shadowColor=mix(vec3(1.),vec3(.276,.376,.479),shadow*(1.-cloud*.71));
   sand*=shadowColor;sea*=shadowColor;
   if(bay>.5){
    float contact=0.;
    for(int i=0;i<3;i++){
-    vec2 center=i==0?vec2(-2.63,-1.29):i==1?vec2(-1.39,-7.07):vec2(-1.52,-12.25);
+    vec2 center=i==0?vec2(-2.02,-2.08):i==1?vec2(-1.39,-7.07):vec2(-1.52,-12.25);
     vec2 local=mat2(.55,.835,-.835,.55)*(q-center);
     contact+=exp(-dot(local*vec2(.65,.94),local*vec2(.65,.94)));
    }
-   sand*=1.-.17*contact;
+   sand*=1.-.31*contact;
   }
   // Contact under the raised centre of each starfish.
   float contact=min(length(q-vec2(-1.47,1.63))/.34,min(length(q-vec2(.95,2.15))/.216,length(q-vec2(1.72,1.46))/.211));
@@ -161,8 +182,10 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
   lace+=smoothstep(.56,.82,chop+light*.2)*(1.-smoothstep(.0,.135,curl))*smoothstep(.0,.42,edge)*(1.-depth);
   if(bay>.5){
    float surf=abs(wash+.21*(n(q*9.)-.5));
-   lace=(1.-smoothstep(.017,.124,surf))*(.38+.56*grain);
-   lace+=.72*smoothstep(.52,.73,chop+.27*grain)*(1.-smoothstep(.0,.48,surf));
+   lace=(1.-smoothstep(.012,.096,surf))*(.41+.62*grain);
+   float froth=texture2D(lattice,q*.271+chop*.037+vec2(t*.017,0.)).g;
+   lace+=.46*froth*(1.-smoothstep(.02,.42,surf))*smoothstep(-.1,.09,wash);
+   lace+=.57*smoothstep(.52,.78,chop+.27*grain)*(1.-smoothstep(.0,.48,surf));
   }
   float age=t-foam;
   float pulse=0.;
@@ -505,9 +528,9 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
   boat.position.y=.073*sin(t*1.17)*sway
   boat.rotation.set(.019*sin(t)*sway,.87+.027*cos(.37*t)*sway,.041*sin(1.54*t)*sway,'YXZ')
   if(i===11&&state.bay){
-   camera.position.set(narrow?-.34:0,2.49,narrow?9.62:8.53)
-   target.set(narrow?-3.87:.08,narrow?.95:2.82,-11.4)
-   camera.fov=narrow?75:55
+   camera.position.set(narrow?-.52:.51,2.64,narrow?11.78:10.24)
+   target.set(narrow?-3.32:1.52,narrow?1.22:3.06,-11.4)
+   camera.fov=narrow?74:54
   }else if(i===11){
    camera.position.set(narrow?.62:0,2.02,narrow?6.48:5.76)
    target.set(narrow?.88:0,.17,-7.5);camera.fov=narrow?72:58
