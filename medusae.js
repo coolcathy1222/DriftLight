@@ -27,7 +27,7 @@ export function medusae({jelly,group,mesh,uniforms,C,rnd,paint}){
   return g
  }
  const silky=strands(72,29),fine=strands(26,15)
- const hues=[0xe846ff,0x38eaff,0xff77aa,0x926bff]
+ const hues=[0xff4db4,0x38eaff,0xb987ff,0xffaa47]
  for(const hue of hues){
   const mat=(vertex,fragment,shell=false)=>{
    const m=new T.ShaderMaterial({
@@ -86,7 +86,8 @@ export function medusae({jelly,group,mesh,uniforms,C,rnd,paint}){
    float shine=pow(max(0.,dot(normalize(norm),normalize(vec3(-.41,.74,.57)))),38.);
    float veins=(.32*canal+.2*vein+.34*petal)*smoothstep(.05,.28,u);
    vec3 frost=vec3(.67,.96,1.);
-   vec3 pigment=mix(hue,vec3(.198,.093,.64),.53-.24*rib+.08*cos(a*16.));
+   vec3 pigment=mix(hue,vec3(.198,.093,.64),.39-.22*rib+.08*cos(a*16.));
+   if(hue.b<.24)pigment=mix(pigment,vec3(1.,.34,.035),.67);
    vec3 tone=mix(pigment,frost,.11+.32*rim+.15*hem+.085*pulse);
    tone+=vec3(.96,.71,.98)*(veins+.9*speck+.4*lace+.83*edge+.52*rim+.48*shine);
    tone+=hue*(.15+.23*pulse)+vec3(.085,.023,.14);
@@ -112,11 +113,11 @@ export function medusae({jelly,group,mesh,uniforms,C,rnd,paint}){
    float a=mix(k*1.256637,(k-5.)*2.39996,thin);
    float lag=phase-3.9*u;
    float r=mix(.222,.872,thin)*(.92+.087*beat)*(1.-.45*u);
-   float len=mix(1.83,2.35,thin)*(.92+.237*sin(k*41.52));
+   float len=mix(2.11,2.64,thin)*(.92+.237*sin(k*41.52));
    float frill=sin(u*71.+k*3.+phase+abs(s)*2.6);
    float w=mix(.236+.084*frill,.017+.005*sin(k*5.),thin)*pow(max(.0,1.-u),.46);
    float twist=mix(11.*u+a-.55*phase,a+u*4.+phase*.36,thin);
-   vec2 flow=vec2(.26*sin(lag*.66+1.68*u)+.62*sin(phase*.36+2.1*u),.3*sin(phase*.65-u*3.));
+   vec2 flow=vec2(.26*sin(lag*.66+1.68*u)+.43*sin(phase*.36+2.1*u),.3*sin(phase*.65-u*3.));
    vec2 offset=r*vec2(cos(a),sin(a))+u*flow+u*vec2(.21*sin(lag+a+11.*u),.19*cos(a+10.*u));
    offset+=vec2(cos(twist),sin(twist))*s*w;
    offset+=vec2(-sin(twist),cos(twist))*(1.-thin)*(.099*frill*abs(s)+.09*sin(k+u*13.+phase));
@@ -126,7 +127,7 @@ export function medusae({jelly,group,mesh,uniforms,C,rnd,paint}){
   `,`
    float edge=smoothstep(.28,.5,abs(tex.x-.5));
    float lace=.47+.31*norm.y+.19*cos(61.*tex.y+phase+norm.z);
-   float alpha=mix(.114+.174*lace+.28*edge,.52+.21*lace,norm.x);
+   float alpha=mix(.167+.201*lace+.29*edge,.72+.24*lace,norm.x);
    alpha*=smoothstep(.0,.47,tex.y)*(.68+.24*tex.y);
    vec3 glow=mix(hue,vec3(.29,.79,1.),.114+.23*edge+.44*(1.-tex.y));
    gl_FragColor=vec4(glow,alpha);
@@ -134,8 +135,9 @@ export function medusae({jelly,group,mesh,uniforms,C,rnd,paint}){
   const glow=new T.SpriteMaterial({map:haloMap,color:hue,depthWrite:false,opacity:.29,blending:T.AdditiveBlending})
   materials.push([cap,tails,glow,skirt])
  }
- const lead=[[-.59,1.04,-.84,1.32],[2.76,.36,-2.32,.83],[-3.72,-.17,-2,.71],[4.87,2.82,-5,.66]]
- for(let i=0;i<17;i++){
+ const lead=[[-.28,1.91,-.82,.922],[-3.26,2.94,-2.42,.61],[3.15,1.49,-4.2,.49],[3.12,3.44,-2.8,.606],
+  [-3.5,.34,-3,.45],[-2.41,1.23,-5.5,.378],[.14,-.15,-7,.43]]
+ for(let i=0;i<12;i++){
   const g=group(jelly),[cap,tails,glow,skirt]=materials[i%4]
   const shell=mesh(g,i<4?close:far,cap)
   shell.frustumCulled=false;shell.renderOrder=3

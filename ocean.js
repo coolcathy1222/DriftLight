@@ -73,7 +73,9 @@ export function oceanMirror(grid,header,body,uniforms){
    varying vec4 reflection;
    void main(){
     p=vec3(position.x,0.,-position.y);
-    p.y=max(min((p.z-beach(p.x))*.123,1.08),waves(p.xz));
+    float shore=shoreDist(p.xz);
+    float swell=waves(p.xz);
+    p.y=max(min(-shore*.123,1.08),swell*(1.-.57*bay));
     reflection=textureMatrix*vec4(position,1.);
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
    }`,
@@ -99,7 +101,7 @@ export function illumination({scene,lamps,surface,reef,water,seabed,uniforms}){
  const target=water.getRenderTarget(),renderMirror=water.onBeforeRender
  const U=uniforms
  U.depthTransform.value=shadow.matrix
- let last=-100,lastShadow=-100,view=-1,level=1,active=false,bright=-1
+ let inlet=false,last=-100,lastShadow=-100,view=-1,level=1,active=false,bright=-1
  const sample=()=>{U.lightDepth.value=shadow.map?.texture}
  seabed.onBeforeRender=sample
  water.onBeforeRender=function(renderer,world,camera,...args){
@@ -127,9 +129,10 @@ export function illumination({scene,lamps,surface,reef,water,seabed,uniforms}){
  function update(renderer,i,q){
   const under=i>=13,night=U.night.value,cloud=U.cloud.value,dusk=U.dusk.value
   renderer.shadowMap.enabled=true
-  const extent=under?13:11
+  const bay=U.bay.value>.5,extent=under?13:bay?15:11
   const size=Math.min(renderer.capabilities.maxTextureSize,[768,1536,2048][q])
-  if(view!==i||level!==q){
+  if(view!==i||level!==q||inlet!==bay){
+   inlet=bay
    last=lastShadow=-100
    view=i;level=q
    if(under&&active){target.dispose();active=false}
@@ -140,13 +143,14 @@ export function illumination({scene,lamps,surface,reef,water,seabed,uniforms}){
    U.depthStep.value=1.42/size
    Object.assign(cam,{near:1,far:57,left:-extent,right:extent,top:extent,bottom:-extent})
    cam.updateProjectionMatrix()
-   sun.target.position.set(0,under?-2:0,-3)
+   sun.target.position.set(bay?-3:0,under?-2:0,bay?-6:-3)
    shadow.normalBias=q===0?.03:.015
    shadow.radius=[1.08,1.59,2.16][q]
   }
   direction.copy(U.sun.value)
   direction.x+=(-.82-direction.x)*night
   direction.y=under?1.47:Math.max(.126,direction.y+.29*night)
+  if(bay)direction.x+=.41*(1.-night)
   direction.normalize()
   const t=U.time.value
   const rotated=direction.distanceToSquared(previous)>.000004

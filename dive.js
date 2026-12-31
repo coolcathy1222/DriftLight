@@ -7,7 +7,7 @@ export const scattering=`
   return normalize(vec3(-.33+.51*sun.x,.94+.26*sun.y,-1.16));
  }
  vec3 deepColor(){
-  return mix(vec3(.001,.079,.159),vec3(.002,.013,.073),mode)*(1.-.74*night)*(1.-.5*cloud);
+  return mix(vec3(.001,.079,.159),vec3(.002,.052,.092),mode)*(1.-.74*night)*(1.-.5*cloud);
  }
  vec3 beams(vec3 dir,float dist){
   vec3 light=lightAxis();
@@ -32,8 +32,8 @@ export const waterColumn=`
  float dim=(1.-.78*night)*(1.-.54*cloud);
  float altitude=smoothstep(-.23,.94,d.y);
  vec3 haze=deepColor();
- vec3 low=mix(vec3(.0,.213,.306),vec3(.002,.026,.113),mode);
- vec3 high=mix(vec3(.018,.647,.769),vec3(.0,.224,.493),mode);
+ vec3 low=mix(vec3(.0,.213,.306),vec3(.002,.085,.174),mode);
+ vec3 high=mix(vec3(.018,.647,.769),vec3(.0,.315,.446),mode);
  vec3 c=mix(haze,mix(low,high,altitude),smoothstep(-.26,.34,d.y))*dim;
  float spot=length(d-axis);
  float glow=exp(-2.92*spot);
@@ -42,14 +42,18 @@ export const waterColumn=`
  float t=time*.19;
  float rip=fb(uv*vec2(4.,13.)+vec2(t,-.44*t));
  float swell=fb(uv*vec2(1.6,5.)+rip*.59-t*.2);
- float lid=smoothstep(.29,.74,d.y+.243*(swell-.5));
+ float lid=smoothstep(.27,.64,d.y+.183*(swell-.5));
  float filaments=caustic(uv*vec2(2.9,6.4)+rip*.48);
  float scatter=(.17+.55*glow)*(.74+.6*filaments)*(.56+.62*rip);
  vec3 milk=mix(vec3(.27,.91,1.),vec3(.88,.62,.71),.54*dusk);
  vec3 pool=high*(.43+.67*swell)+milk*scatter;
+ float streak=fb(uv*vec2(6.,19.)+vec2(.43*t,.87*t)+.5*swell);
+ float edge=smoothstep(.45,.68,streak+.17*rip+.093*filaments);
+ vec3 rippled=mix(high*.47,milk*(.94+.43*glow),pow(edge,3.5));
+ pool=mix(pool,rippled,.79*smoothstep(.33,.68,d.y));
  c=mix(c,pool*dim,lid);
- c+=milk*(.52*glow+1.39*exp(-spot*9.))*(.32+.6*rip)*dim*(1.-cloud*.78);
- c+=beams(d,36.)*(1.-.26*mode);
+ c+=milk*(.39*glow+.87*exp(-spot*9.))*(.32+.6*rip)*dim*(1.-cloud*.78);
+ c+=beams(d,36.)*(1.-.14*mode);
  c=mix(c,haze,1.-smoothstep(-.35,-.07,d.y));
  gl_FragColor=vec4(c,1.);
 `
@@ -62,14 +66,14 @@ export const sandBed=`
  float grit=hash(floor(p.xz*369.));
  float dune=.93+.1*ridge+.04*sin(ridge*2.76)+.11*(grit-.5);
  vec3 sand=mix(vec3(.104,.469,.427),vec3(.632,.917,.788),bank)*dune;
- float lit=(1.-.84*cloud)*(1.-.91*night)*(1.-.77*mode);
+ float lit=(1.-.84*cloud)*(1.-.91*night)*(1.-.35*mode);
  float shade=shadowAt(p+vec3(0.,.015,0.));
  float hollow=smoothstep(.75,3.2,abs(p.x)+.4*bank);
  vec3 c=sand*(.74-.35*hollow)+vec3(.59,.978,.89)*focused*(.61+.38*bank)*(1.-cloud*.74);
- c*=mix(vec3(1.),vec3(.64,.7,1.),mode);
+ c*=mix(vec3(1.),vec3(.61,.82,1.),mode);
  c*=mix(vec3(1.),vec3(.29,.58,.68),shade);
  c*=lit*(.63+.41*bank)+vec3(.002,.027,.071);
- c*=mix(vec3(1.),vec3(.34,.61,.91),mode);
+ c*=mix(vec3(1.),vec3(.51,.81,.96),mode);
  c=mix(c,deepColor(),1.-exp(-.0053*dist*dist));
  gl_FragColor=vec4(c,1.-smoothstep(17.,31.,dist));
 `

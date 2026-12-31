@@ -1124,7 +1124,10 @@ const sail=addButton('actions','船身起伏','boat',()=>{sea.state.sway=!sea.st
 const shoal=addButton('actions','鱼群','fish',()=>{sea.state.fish=!sea.state.fish;updateSea()})
 const daylight=addButton('actions','日光','sun',()=>{hour=11;weather=0;auto=false;refresh()})
 const glowNight=addButton('actions','夜光','moon',()=>{clearNight();hour=21.5})
+const coast=addButton('actions','帆船','wave',()=>{sea.state.bay=!sea.state.bay;select(11)})
 function updateSea(){
+ coast.innerHTML=icon(sea.state.bay?'boat':'wave')+(sea.state.bay?'帆船':'椰湾')
+ coast.title=sea.state.bay?'切换到帆船浅滩':'切换到椰湾沙滩'
  sail.setAttribute('aria-pressed',sea.state.sway)
  shoal.setAttribute('aria-pressed',sea.state.fish)
 }
@@ -1230,6 +1233,7 @@ function select(i){
  if(field&&!meadow)meadow=createMeadow({renderer,env,common,sky,group,batch,paint,forestMat,pinePlane,V,C,frost})
  breeze.hidden=insects.hidden=golden.hidden=!field
  if(field)meadowUI()
+ coast.hidden=i!==11
  sail.hidden=i!==12
  shoal.hidden=!ocean||i<13
  daylight.hidden=glowNight.hidden=!ocean

@@ -142,7 +142,7 @@ export function shoal(root,uniforms){
  return t=>groups.forEach((m,j)=>{
   const k=j%3
   const deep=uniforms.mode.value
-  m.count=j<3?2:deep?2:11
+  m.count=j<3?2:deep?7:11
   for(let index=0;index<m.count;index++){
    const i=j<3?index:index+2
    const [p,b,c]=fish[i*3+k]
@@ -151,13 +151,13 @@ export function shoal(root,uniforms){
    // Keep the closest swimmers inside the open channel between the two tall fans.
    const rx=near?(deep?1.61:2.91):5.1+b*4,rz=near?1.58:2.3
    const x=dir*rx*sin(a),z=(near?-.085-.77*k-i*1.3+deep*.32:-4.46-3.1*c)+rz*cos(a)
-   const baseY=(near?[[.038,.65,-.37],[1.12,-.73,.32]][i][k]:-.64+2.12*b)+.19*sin(t*1.17+p)+.26*cos(a)-deep*1.51
+   const baseY=(near?[[.038,.65,-.37],[1.12,-.73,.32]][i][k]:-.64+2.12*b)+.19*sin(t*1.17+p)+.26*cos(a)-deep*1.13
    const bank=T.MathUtils.smoothstep(Math.abs(x),1.25,2.9)
    const rise=bank*(.09+.54*Math.exp(-.39*(z+1.58)**2))
-   const y=baseY+rise+(!near&&deep?bank*.84:0)
+   const y=baseY+rise+(!near&&deep?bank*1.27+.36:0)
    dummy.position.set(x,y,z)
    dummy.rotation.set(.095*sin(a*3),Math.atan2(rz*sin(a),dir*rx*cos(a)),.115*cos(t*1.17+p),'YXZ')
-   dummy.scale.setScalar((near?.376-.122*i:.128+.137*c)*(deep?.74:1))
+   dummy.scale.setScalar((near?.376-.122*i:.128+.137*c)*(deep?.61:.86))
    dummy.updateMatrix();m.setMatrixAt(index,dummy.matrix)
   }
   m.instanceMatrix.needsUpdate=true

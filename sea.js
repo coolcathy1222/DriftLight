@@ -1,3 +1,5 @@
+import {greenTurtle} from './turtle.js'
+import {makeBay,bayProfile} from './bay.js'
 import {gardens} from './gardens.js'
 import {shoal} from './shoal.js'
 import {medusae} from './medusae.js'
@@ -10,7 +12,7 @@ import * as T from 'three'
 export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,C,lights}){
  const scene=new T.Scene(),surface=group(scene),deep=group(scene)
  const lamps=lights.map(l=>l.clone());scene.add(...lamps)
- const state={sway:!matchMedia('(prefers-reduced-motion: reduce)').matches,fish:true}
+ const state={bay:true,sway:!matchMedia('(prefers-reduced-motion: reduce)').matches,fish:true}
  const {PI:pi,sin,cos,max,abs}=Math,ta=pi*2
  let seed=2191
  const rnd=()=> (seed=seed*16807%2147483647)/2147483647
@@ -18,15 +20,18 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
   const o=new T.Mesh(geo,mat);o.position.set(x,y,z);parent.add(o);return o
  }
  const foam={value:-100},splash={value:new T.Vector2()},storm={value:0},mode={value:0}
- const uniforms={...env,foam,splash,storm,mode,lattice:{value:lightMap()},
+ const uniforms={...env,bay:{value:1},foam,splash,storm,mode,lattice:{value:lightMap()},
   lightDepth:{value:null},depthTransform:{value:null},depthStep:{value:0}}
- const header=common+`
+ const header=common+bayProfile+`
+ uniform float bay;
  uniform float time,night,dusk,cloud,foam,storm,mode;
  uniform vec3 rim,sun,midC,topC;
  uniform vec2 splash;
  varying vec3 p;
  float beach(float x){float a=max(0.,abs(x)-3.);return 1.48*sin(x*.20)+.44*sin(.89*x)-.037*min(9.,x*x)+.094*a*a;}
+ float shoreDist(vec2 q){return bay>.5?shoreline(q):beach(q.x)-q.y;}
  float waves(vec2 q){
+  if(bay>.5)q=vec2(q.y,-shoreDist(q))*.83;
   return (.051*sin(q.y*2.5-time*1.67+sin(q.x*.94))+.026*sin(q.x*2.13+q.y*3.1+time*1.32)+.052*sin(q.y*.82-time*1.24))*(1.+storm*.7);
  }
  `+caustics
@@ -38,6 +43,15 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
   }`,...opt})
  }
  const dome=mesh(surface,sky.geometry,sky.material);dome.renderOrder=-100
+ const tropical=sky.material.clone()
+ tropical.uniforms={...env,park:{value:1}}
+ tropical.fragmentShader=tropical.fragmentShader.replace('vec3 col=mix(rim,midC,smoothstep(-.02,.22,y));',`
+  vec3 col=mix(rim,midC,smoothstep(-.02,.22,y));
+  vec3 azure=mix(vec3(.69,.86,.94),vec3(.094,.402,.807),smoothstep(-.06,.44,y));
+  col=mix(col,azure,(1.-night)*(1.-dusk)*(1.-cloud)*.91);
+ `).replace('col=mix(col,topC,smoothstep(.12,.41,y));','col=mix(col,topC,smoothstep(.18,.67,y));')
+ const classic=group(surface),resort=group(surface)
+ const updateBay=makeBay({parent:resort,batch,paint,env,C,common})
  // A continuous sand and water surface. Shore distance governs crest foam, tint and wet sand.
  const grid=new T.PlaneGeometry(2,2,236,236)
  const pos=grid.attributes.position
@@ -48,8 +62,9 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
   vec3 v=normalize(cameraPosition-p);
   float t=time,d=length(cameraPosition-p);
   float swell=waves(q);
-  float shore=beach(q.x)-q.y;
+  float shore=shoreDist(q);
   float edge=shore+.41*sin(t*1.19+q.x*.45)+swell*3.4;
+  if(bay>.5)edge=shore+.14*sin(t*1.19+q.y*.45)+swell*1.2;
   float depth=smoothstep(-.35,16.,shore);
   float ripples=fb(q*vec2(1.43,3.2)+vec2(.21*t,-.47*t));
   float chop=fb(q*vec2(4.7,9.1)+vec2(3.*ripples,.58*t));
@@ -57,14 +72,17 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
   vec3 sand=mix(vec3(.97,.61,.33),vec3(1.,.91,.78),.2+.31*grain+.38*ripples);
   float sandRipples=sin(37.*q.y+7.*sin(q.x*2.1)+ripples*4.);
   sand*=.977+.034*sandRipples+.047*(n(q*96.)-.5);
+  if(bay>.5)sand=mix(vec3(.78,.577,.37),vec3(1.,.947,.826),.42+.27*grain+.28*ripples);
   sand*=.68+.32*smoothstep(.26,1.49,-shore);
   // The bottom is seen through the moving wave normal. Longer paths absorb
   // red first, then green, leaving the lagoon's blue offshore.
   vec2 normal=vec2(.17*(ripples-.5)+.046*cos(q.x*2.13+q.y*3.1+t*1.32),
                    .24*(chop-.5)+.093*cos(q.y*2.5-t*1.67+sin(q.x*.94))+.04*cos(q.y*.82-t*1.24));
   normal*=1.+.62*storm;
+  if(bay>.5)normal*=.58;
   vec3 N=normalize(vec3(normal.x,1.,normal.y));
   float column=max(.0,shore*.174+.076*(ripples-.5)+swell);
+  if(bay>.5)column=max(.0,shore*.147+.14*(ripples-.5)+swell*.47);
   vec3 bend=refract(-v,N,.751);
   float path=min(12.,column/max(.32,-bend.y));
   vec2 floorUV=q+bend.xz*path;
@@ -75,9 +93,18 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
   float shade=shadowAt(vec3(floorUV.x,shore<0.?p.y:-min(1.3,column),floorUV.y));
   vec3 trans=exp(-vec3(1.66,.34,.22)*path);
   vec3 bottom=mix(vec3(.71,.827,.547),vec3(.098,.49,.41),smoothstep(.34,.8,pools)*smoothstep(1.,5.,shore));
+  if(bay>.5){
+   float patches=fb(floorUV*.76+fb(floorUV*1.63)*.59);
+   float reef=smoothstep(.511,.653,patches)*smoothstep(1.3,3.7,shore);
+   vec3 rock=mix(vec3(.018,.116,.096),vec3(.14,.46,.226),n(floorUV*7.));
+   bottom=mix(vec3(.938,.919,.771),rock,reef);
+   light*=.71*(1.-reef*.62);
+   trans=exp(-vec3(1.59,.34,.29)*path);
+  }
   bottom*=.835+.16*grain+.054*bed+.053*sin(2.1*bed);
   bottom+=vec3(.69,1.,.83)*light*incoming*(.41+.49*pools);
   vec3 scatter=mix(vec3(.009,.74,.722),vec3(.002,.154,.399),smoothstep(.8,6.,column));
+  if(bay>.5)scatter=mix(vec3(.018,.626,.676),vec3(.018,.161,.338),smoothstep(.82,4.36,column));
   vec3 sea=bottom*trans+scatter*(1.-trans);
   sea*=.89+.21*ripples;
   sea=mix(sea,vec3(.072,.207,.264),cloud*.69);
@@ -86,11 +113,21 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
   sand*=mix(vec3(1.),vec3(1.,.55,.43),.73*dusk);
   sand*=mix(vec3(1.),vec3(.042,.071,.176),night)*(1.-.47*cloud);
   float shadow=max(shade,.27*(1.-smoothstep(.2,2.8,abs(q.x+4.-.36*q.y)))*step(shore,0.));
+  if(bay>.5)shadow=shade;
   vec3 shadowColor=mix(vec3(1.),vec3(.33,.55,.66),shadow*(1.-cloud*.71));
   sand*=shadowColor;sea*=shadowColor;
+  if(bay>.5){
+   float contact=0.;
+   for(int i=0;i<3;i++){
+    vec2 center=i==0?vec2(-2.63,-1.29):i==1?vec2(-1.39,-7.07):vec2(-1.52,-12.25);
+    vec2 local=mat2(.55,.835,-.835,.55)*(q-center);
+    contact+=exp(-dot(local*vec2(.65,.94),local*vec2(.65,.94)));
+   }
+   sand*=1.-.17*contact;
+  }
   // Contact under the raised centre of each starfish.
   float contact=min(length(q-vec2(-1.47,1.63))/.34,min(length(q-vec2(.95,2.15))/.216,length(q-vec2(1.72,1.46))/.211));
-  sand*=1.-.37*exp(-contact*contact*3.9);
+  if(bay<.5)sand*=1.-.37*exp(-contact*contact*3.9);
   vec2 uv=reflection.xy/reflection.w;
   float face=clamp(dot(v,N),0.,1.);
   float fresnel=.028+.84*pow(1.-face,4.);
@@ -105,6 +142,7 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
   float sheen=smoothstep(-.28,.47,edge);
   float weight=clamp(fresnel*(.72+.25*ripples)+.061,.02,.91);
   weight*=1.-.25*smoothstep(24.,118.,d);
+  if(bay>.5)weight*=.51;
   sea=mix(sea,reflected,weight);
   sea=mix(sea,rim*(1.-night*.56),.31*smoothstep(32.,158.,d));
   sand=mix(sand,reflected,exp(-abs(edge)*2.2)*.34);
@@ -121,6 +159,11 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
   lace+=.58*smoothstep(.57,.82,light+.21*grain)*(1.-smoothstep(.08,.61,abs(wash-.08)));
   float curl=abs(fract(shore*.29+t*.19+.13*ripples)-.5);
   lace+=smoothstep(.56,.82,chop+light*.2)*(1.-smoothstep(.0,.135,curl))*smoothstep(.0,.42,edge)*(1.-depth);
+  if(bay>.5){
+   float surf=abs(wash+.21*(n(q*9.)-.5));
+   lace=(1.-smoothstep(.017,.124,surf))*(.38+.56*grain);
+   lace+=.72*smoothstep(.52,.73,chop+.27*grain)*(1.-smoothstep(.0,.48,surf));
+  }
   float age=t-foam;
   float pulse=0.;
   for(int i=0;i<3;i++){
@@ -131,16 +174,18 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
   float bio=(.042+1.18*light+glitter*6.)*exp(-abs(edge)*.36)+.52*exp(-abs(edge)*1.8);
   c=mix(c,vec3(1.),clamp(lace+pulse,0.,1.)*(1.-night*.85));
   c+=vec3(.005,.68,1.)*(.94*lace+bio+.23*glitter+2.*pulse)*night*smoothstep(-.38,.24,edge);
+  if(bay<.5){
   vec2 hull=mat2(.645,.764,-.764,.645)*(q-vec2(1.45,-6.25));
   float keel=length(hull*vec2(.92,.38));
   c*=1.-.55*(1.-smoothstep(.56,1.5,keel+.15*ripples));
   float wake=abs(keel-.96+.23*(chop-.62));
   c+=mix(vec3(.48,.74,.84),vec3(.04,.68,1.),night)*smoothstep(.6,.82,ripples+.2*chop)*(1.-smoothstep(.0,.19,wake));
+  }
   c=mix(c,rim*(1.-night*.59),.46*smoothstep(84.,265.,d));
   gl_FragColor=vec4(c,1.);
  `,uniforms)
  surface.add(water)
- const b=batch(surface),{line,orb,add}=b
+ const b=batch(classic),{line,orb,add}=b
  const rocky=new T.DodecahedronGeometry(1),cone=new T.ConeGeometry(1,1,6),up=V(0,1,0)
  const rot=(x,y,z)=>new T.Quaternion().setFromEuler(new T.Euler(x,y,z))
  // Arched split palm fronds, merged into one vertex-coloured mesh.
@@ -221,7 +266,7 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
  const fronds=new T.BufferGeometry()
  fronds.setAttribute('position',new T.Float32BufferAttribute(leaves,3));fronds.setAttribute('color',new T.Float32BufferAttribute(tints,3))
  fronds.computeVertexNormals()
- mesh(surface,fronds,new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true}))
+ mesh(classic,fronds,new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true}))
  for(let i=0;i<83;i++){
   const x=5.92*rnd()-2.96,z=.68+3*rnd(),y=(z-1.48*sin(x*.2)-.44*sin(.89*x)+.037*x*x)*.123
   if(y>.033)orb([0xffe1ba,0xda9771,0xb88679][i%3],x,y,z,.022+.037*rnd(),.026,.04)
@@ -243,7 +288,7 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
  }
  b.done()
  // A clinker-built skiff. The camera rides just forward of the mast.
- const boat=group(surface,1.45,0,-6.25),wood=0xa46037,navy=0x164f6c,linen=0xfff2ce,red=0xe4584e
+ const boat=group(classic,1.45,0,-6.25),wood=0xa46037,navy=0x164f6c,linen=0xfff2ce,red=0xe4584e
  boat.rotation.y=.87
  const hull=batch(boat),basic=new T.MeshBasicMaterial()
  const varnish=new T.MeshPhongMaterial({map:timber(paint),specular:0xae6f42,shininess:29})
@@ -410,6 +455,7 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
  }
  mesh(reef,blades,km)
  coral.done()
+ const turtle=group(deep),glide=greenTurtle({parent:turtle,group,mesh,paint,uniforms})
  const school=group(deep),swim=shoal(school,uniforms)
  const jelly=group(deep)
  const pods=medusae({jelly,group,mesh,uniforms,C,rnd,paint})
@@ -439,7 +485,7 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
  const currents=new T.Points(current,new T.PointsMaterial({map:bubbleTex,size:.076,color:0xacefff,opacity:.71,transparent:true,depthWrite:false,blending:T.AdditiveBlending}))
  currents.frustumCulled=false;deep.add(currents)
  const origin=V(),lateral=V()
- let bubbleStart=-100
+ let bubbleStart=-100,portrait=false
  function trigger(t,camera,under){
   const f=camera.getWorldDirection(V())
   if(under){
@@ -455,9 +501,14 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
  }
  function frame(camera,target,i,t){
   const narrow=camera.aspect<.88,sway=state.sway?1:0
+  portrait=narrow
   boat.position.y=.073*sin(t*1.17)*sway
   boat.rotation.set(.019*sin(t)*sway,.87+.027*cos(.37*t)*sway,.041*sin(1.54*t)*sway,'YXZ')
-  if(i===11){
+  if(i===11&&state.bay){
+   camera.position.set(narrow?-.34:0,2.49,narrow?9.62:8.53)
+   target.set(narrow?-3.87:.08,narrow?.95:2.82,-11.4)
+   camera.fov=narrow?75:55
+  }else if(i===11){
    camera.position.set(narrow?.62:0,2.02,narrow?6.48:5.76)
    target.set(narrow?.88:0,.17,-7.5);camera.fov=narrow?72:58
   }else if(i===12){
@@ -466,7 +517,7 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
   }else if(i===13){
    camera.position.set(0,-.51,5.6);target.set(0,.37,-4);camera.fov=narrow?82:62
   }else{
-   camera.position.set(-.15,.07,5.72);target.set(narrow?-.77:-.36,1.39,-4.8);camera.fov=narrow?77:57
+   camera.position.set(-.1,.18,narrow?6.51:6.92);target.set(narrow?-.17:-.34,narrow?.98:1.32,-4.8);camera.fov=narrow?73:54
   }
  }
  ;[limestone,km].forEach((m,i)=>refractLight(m,uniforms,i))
@@ -475,6 +526,11 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
  function update(t,i,wet,quality){
   const under=i>=13
   surface.visible=!under;deep.visible=under
+  const bay=i===11&&state.bay
+  uniforms.bay.value=Number(bay)
+  classic.visible=!bay;resort.visible=bay
+  dome.material=bay?tropical:sky.material
+  if(bay)updateBay()
   mode.value=+(i===14);storm.value=wet
   for(let j=0;j<lamps.length;j++){
    const l=lamps[j],src=lights[j]
@@ -482,7 +538,7 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
    l.intensity=src.intensity
    l.color.copy(src.color);if(l.groundColor)l.groundColor.copy(src.groundColor)
    if(under){
-    l.color.lerp(C(0x74ecff),.6);l.intensity*=(1.19-env.night.value*.33)*(1.-.43*mode.value)
+    l.color.lerp(C(0x94f1ff),.44);l.intensity*=(1.17-env.night.value*.39)*(1.-.052*mode.value)
    }
   }
   lighting.update(renderer,i,quality)
@@ -493,16 +549,18 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
    return
   }
   lamps[1].intensity*=1.13
-  km.color.setScalar((1.-mode.value*.58)*(1.-env.night.value*.58))
-  fog.color.copy(C(0x005477).lerp(C(0x071e53),mode.value)).multiplyScalar((1.-.64*env.night.value)*(1.-.46*env.cloud.value))
+  km.color.setScalar((1.-mode.value*.23)*(1.-env.night.value*.58))
+  fog.color.copy(C(0x005477).lerp(C(0x053e61),mode.value)).multiplyScalar((1.-.64*env.night.value)*(1.-.46*env.cloud.value))
   fog.density=.088+mode.value*.014
-  reef.position.y=i===14?-.18:0
+  reef.position.y=i===14?.36:0
+  glide(t,mode.value,portrait)
   school.visible=state.fish
   if(state.fish)swim(t)
   jelly.visible=i===14
   if(jelly.visible)pods.forEach(({g,x,y,z},k)=>{
-   g.position.set(x+.38*sin(t*.32+k*6.14),y+.29*sin(t*.74+k*2.29)+.07*sin(t*1.74+x*.7),z+.24*sin(.28*t+k))
-   g.rotation.z=.17*cos(k+t*.42)
+   const side=k===0?1:portrait?.607:1
+   g.position.set(x*side+.213*sin(t*.32+k*6.14),y+.21*sin(t*.74+k*2.29)+.064*sin(t*1.74+x*.7),z+.24*sin(.28*t+k))
+   g.rotation.z=.156*cos(k+t*.42)+(k===0?-.21:k%2?-.17:.18)
   })
   if(jelly.visible){
    gleam.position.copy(pods[0].g.position)
