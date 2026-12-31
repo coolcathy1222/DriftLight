@@ -1,3 +1,4 @@
+import {coastWeather,cloudProjection,surfProfile} from './surf.js'
 import {greenTurtle} from './turtle.js'
 import {makeBay,bayProfile} from './bay.js'
 import {gardens} from './gardens.js'
@@ -20,7 +21,8 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
   const o=new T.Mesh(geo,mat);o.position.set(x,y,z);parent.add(o);return o
  }
  const foam={value:-100},splash={value:new T.Vector2()},storm={value:0},mode={value:0}
- const uniforms={...env,bay:{value:1},foam,splash,storm,mode,lattice:{value:lightMap()},
+ const weather=coastWeather(env,!state.sway)
+ const uniforms={...env,...weather.uniforms,bay:{value:1},foam,splash,storm,mode,lattice:{value:lightMap()},
   lightDepth:{value:null},depthTransform:{value:null},depthStep:{value:0}}
  const header=common+bayProfile+`
  uniform float bay;
@@ -31,7 +33,7 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
  float beach(float x){float a=max(0.,abs(x)-3.);return 1.48*sin(x*.20)+.44*sin(.89*x)-.037*min(9.,x*x)+.094*a*a;}
  float shoreDist(vec2 q){return bay>.5?shoreline(q):beach(q.x)-q.y;}
  float waves(vec2 q){
-  if(bay>.5)q=vec2(q.y,-shoreDist(q))*.83;
+
   return (.051*sin(q.y*2.5-time*1.67+sin(q.x*.94))+.026*sin(q.x*2.13+q.y*3.1+time*1.32)+.052*sin(q.y*.82-time*1.24))*(1.+storm*.7);
  }
  `+caustics
@@ -44,27 +46,37 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
  }
  const dome=mesh(surface,sky.geometry,sky.material);dome.renderOrder=-100
  const tropical=sky.material.clone()
- tropical.uniforms={...env,park:{value:1}}
+ tropical.uniforms={...env,...weather.uniforms,park:{value:1}}
  tropical.fragmentShader=tropical.fragmentShader.replace('vec3 col=mix(rim,midC,smoothstep(-.02,.22,y));',`
   vec3 col=mix(rim,midC,smoothstep(-.02,.22,y));
   vec3 azure=mix(vec3(.69,.86,.94),vec3(.094,.402,.807),smoothstep(-.06,.44,y));
   col=mix(col,azure,(1.-night)*(1.-dusk)*(1.-cloud)*.91);
  `).replace('col=mix(col,topC,smoothstep(.12,.41,y));','col=mix(col,topC,smoothstep(.18,.67,y));')
+ // The broken upper cloud deck is also sampled along the sun ray below.
+ tropical.fragmentShader=cloudProjection+tropical.fragmentShader.replace('float lunar=length(d-moon);',`
+  float wisps=bankAt(cameraPosition.xz+d.xz*(21.-cameraPosition.y)/max(.17,d.y));
+  float highCloud=smoothstep(.55,.8,wisps)*smoothstep(.18,.54,y);
+  col=mix(col,mix(vec3(.98,.99,1.),vec3(1.,.71,.55),dusk),highCloud*.39*(1.-night));
+  float lunar=length(d-moon);`)
  const classic=group(surface),resort=group(surface)
- const updateBay=makeBay({parent:resort,batch,paint,env,C,common})
+ const updateBay=makeBay({parent:resort,batch,paint,env,C,common,weather:weather.uniforms})
  // A continuous sand and water surface. Shore distance governs crest foam, tint and wet sand.
  const grid=new T.PlaneGeometry(2,2,236,236)
  const pos=grid.attributes.position
  const extend=u=>u*21+Math.sign(u)*318*abs(u)**5
  for(let i=0;i<pos.count;i++)pos.setXYZ(i,extend(pos.getX(i)),extend(pos.getY(i)),0)
- const water=oceanMirror(grid,header,`
+ const water=oceanMirror(grid,header+cloudProjection+surfProfile,`
   vec2 q=p.xz;
   vec3 v=normalize(cameraPosition-p);
   float t=time,d=length(cameraPosition-p);
-  float swell=waves(q);
   float shore=shoreDist(q);
+  vec4 wave=bay>.5?breaker(q,shore,t,storm):vec4(0.);
+  float swell=bay>.5?wave.x:waves(q);
+  float shadeCloud=bay>.5?penumbra(p):0.;
+  float backwash=1.-smoothstep(-.72,.26,cos(wave.w));
   float edge=shore+.41*sin(t*1.19+q.x*.45)+swell*3.4;
-  if(bay>.5)edge=shore+.14*sin(t*1.19+q.y*.45)+swell*1.2;
+  if(bay>.5)edge=shore+wave.y+.105*(n(q*2.13+vec2(t*.26,0.))-.5);
+  float film=backwash*smoothstep(-.86,-.12,edge)*(1.-smoothstep(.0,.29,edge));
   float depth=smoothstep(-.35,16.,shore);
   float ripples=fb(q*vec2(1.43,3.2)+vec2(.21*t,-.47*t));
   float chop=fb(q*vec2(4.7,9.1)+vec2(3.*ripples,.58*t));
@@ -78,7 +90,7 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
    float dune=fb(q*vec2(2.6,1.84));
    float grit=n(q*87.)+.45*grain;
    float bank=shore+.27*(dune-.5)+.11*(grit-.6);
-   float wet=1.-smoothstep(.29,.98,-bank);
+   float wet=max(.82*film,1.-smoothstep(.27,1.03,-bank));
    float ridge=sin(45.*shore+8.*dune+2.1*q.y);
    float wrack=1.-smoothstep(.014,.095,abs(bank+.84));
    sand=mix(vec3(.87,.711,.488),vec3(1.,.95,.84),smoothstep(.1,1.,dune+.21*grit));
@@ -99,32 +111,53 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
   vec2 normal=vec2(.17*(ripples-.5)+.046*cos(q.x*2.13+q.y*3.1+t*1.32),
                    .24*(chop-.5)+.093*cos(q.y*2.5-t*1.67+sin(q.x*.94))+.04*cos(q.y*.82-t*1.24));
   normal*=1.+.62*storm;
-  if(bay>.5)normal*=.58;
+  if(bay>.5){
+   // Shore-normal derivative of the travelling crest, attenuated at distance.
+   float a=wave.w+shore*1.52;
+   float lip=.5+.5*sin(a);
+   float slope=(.036+.186*lip*lip*lip*lip*lip)*1.52*cos(a);
+   slope+=.0629*cos(3.7*shore+.3*q.y+1.73*t);
+   vec2 gradient=vec2(1.,.022*(q.y+10.)-.1005*cos(.67*q.y));
+   gradient.y=clamp(gradient.y,-.57,.57);
+   normal=normal*.46-gradient*slope*(.59+.18*storm)*smoothstep(.16,1.42,shore);
+   normal*=smoothstep(-.13,.73,edge)*(1.-.64*smoothstep(9.,53.,d));
+  }
   vec3 N=normalize(vec3(normal.x,1.,normal.y));
   float column=max(.0,shore*.174+.076*(ripples-.5)+swell);
-  if(bay>.5)column=max(.0,shore*.147+.14*(ripples-.5)+swell*.47);
+  if(bay>.5)column=max(0.,shore*.123+swell);
   vec3 bend=refract(-v,N,.751);
   float path=min(12.,column/max(.32,-bend.y));
   vec2 floorUV=q+bend.xz*path;
+  if(bay>.5){
+   // Intersect the refracted ray with the sloped bed instead of a flat plane.
+   // Correct the first hit for the curved coast, dune ridges and reef shelf.
+   float shelf=smoothstep(1.2,4.,shore);
+   float relief=(fb(floorUV*.91)-.5)*.32*shelf;
+   float depthAtHit=shoreline(floorUV)*.123+.004*pow(max(0.,shore-1.),2.)-relief;
+   path=clamp((depthAtHit+swell)/max(.34,-bend.y),0.,12.);
+   floorUV=q+bend.xz*path;
+  }
   float pools=fb(floorUV*.56);
   float bed=sin(15.*floorUV.y+3.*sin(floorUV.x*1.8)+6.*pools);
-  float light=caustic(floorUV*1.35);
-  float incoming=(1.-.89*cloud)*(1.-.89*night);
+  float light=caustic(bay>.5?(floorUV+sun.xz*min(2.,column)*.46)*1.6:floorUV*1.35);
+  float incoming=(1.-.89*cloud)*(1.-.89*night)*(1.-shadeCloud);
   float shade=shadowAt(vec3(floorUV.x,shore<0.?p.y:-min(1.3,column),floorUV.y));
   vec3 trans=exp(-vec3(1.66,.34,.22)*path);
   vec3 bottom=mix(vec3(.71,.827,.547),vec3(.098,.49,.41),smoothstep(.34,.8,pools)*smoothstep(1.,5.,shore));
   if(bay>.5){
    float patches=fb(floorUV*.76+fb(floorUV*1.63)*.59);
-   float reef=smoothstep(.511,.653,patches)*smoothstep(1.3,3.7,shore);
+   float reef=smoothstep(.51,.602,patches)*smoothstep(1.9,3.5,shore);
+   bed=.55*sin(29.*floorUV.x+8.*sin(floorUV.y*.85)+9.*pools+7.*patches);
    vec3 rock=mix(vec3(.018,.116,.096),vec3(.14,.46,.226),n(floorUV*7.));
-   bottom=mix(vec3(.938,.919,.771),rock,reef);
-   light*=.71*(1.-reef*.62);
-   trans=exp(-vec3(1.59,.34,.29)*path);
+   rock*=.26+.79*fb(floorUV*12.);
+   bottom=mix(vec3(.883,.88,.716),rock,reef);
+   light*=.91*(1.-reef*.56)*smoothstep(.01,.27,column);
+   trans=exp(-vec3(1.51,.38,.28)*path);
   }
   bottom*=.835+.16*grain+.054*bed+.053*sin(2.1*bed);
   bottom+=vec3(.69,1.,.83)*light*incoming*(.41+.49*pools);
   vec3 scatter=mix(vec3(.009,.74,.722),vec3(.002,.154,.399),smoothstep(.8,6.,column));
-  if(bay>.5)scatter=mix(vec3(.018,.626,.676),vec3(.018,.161,.338),smoothstep(.82,4.36,column));
+  if(bay>.5)scatter=mix(vec3(.014,.565,.646),vec3(.018,.161,.338),smoothstep(.82,4.36,column));
   vec3 sea=bottom*trans+scatter*(1.-trans);
   sea*=.89+.21*ripples;
   sea=mix(sea,vec3(.072,.207,.264),cloud*.69);
@@ -134,9 +167,9 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
   sand*=mix(vec3(1.),vec3(.042,.071,.176),night)*(1.-.47*cloud);
   float shadow=max(shade,.27*(1.-smoothstep(.2,2.8,abs(q.x+4.-.36*q.y)))*step(shore,0.));
   if(bay>.5)shadow=shade;
-  vec3 shadowColor=mix(vec3(1.),vec3(.33,.55,.66),shadow*(1.-cloud*.71));
-  if(bay>.5)shadowColor=mix(vec3(1.),vec3(.276,.376,.479),shadow*(1.-cloud*.71));
-  sand*=shadowColor;sea*=shadowColor;
+  vec3 shadowColor=mix(vec3(1.),bay>.5?vec3(.276,.376,.479):vec3(.33,.55,.66),shadow*(1.-cloud*.71));
+  sand*=shadowColor*(1.-shadeCloud*vec3(1.,.87,.73));
+  sea*=shadowColor*(1.-shadeCloud*vec3(1.04,.92,.78));
   if(bay>.5){
    float contact=0.;
    for(int i=0;i<3;i++){
@@ -163,16 +196,20 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
   float sheen=smoothstep(-.28,.47,edge);
   float weight=clamp(fresnel*(.72+.25*ripples)+.061,.02,.91);
   weight*=1.-.25*smoothstep(24.,118.,d);
-  if(bay>.5)weight*=.51;
+  if(bay>.5)weight*=.29+.27*smoothstep(5.,30.,d);
   sea=mix(sea,reflected,weight);
   sea=mix(sea,rim*(1.-night*.56),.31*smoothstep(32.,158.,d));
-  sand=mix(sand,reflected,exp(-abs(edge)*2.2)*.34);
-  vec3 c=mix(sand,sea,smoothstep(-.067,1.0,edge));
+  if(bay>.5){
+   float sheenBand=.21*exp(-abs(edge)*2.6)+film*(.3+.18*chop);
+   sand=mix(sand,reflected,sheenBand*(1.-.32*shadeCloud));
+  }else sand=mix(sand,reflected,exp(-abs(edge)*2.2)*.34);
+  vec3 c=mix(sand,sea,bay>.5?smoothstep(-.038,.72,edge):smoothstep(-.067,1.0,edge));
   vec3 r=reflect(-v,N);
   vec3 source=normalize(mix(sun,vec3(-.82,.191,-.84),night));
   float sunlit=max(0.,dot(source,r));
   float glints=pow(sunlit,218.)*.64+pow(sunlit,2120.)*2.16;
   float glitter=smoothstep(.73,.94,chop)*smoothstep(.37,.7,ripples);
+  if(bay>.5)sheen*=1.-shadeCloud;
   c+=(glints*mix(vec3(1.,.76,.41),vec3(.38,.73,1.),night)+glitter*.91)*(1.-cloud)*(1.-.52*night)*sheen;
 
   float wash=edge+.18*(ripples-.5)+.16*(chop-.5);
@@ -181,11 +218,21 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
   float curl=abs(fract(shore*.29+t*.19+.13*ripples)-.5);
   lace+=smoothstep(.56,.82,chop+light*.2)*(1.-smoothstep(.0,.135,curl))*smoothstep(.0,.42,edge)*(1.-depth);
   if(bay>.5){
-   float surf=abs(wash+.21*(n(q*9.)-.5));
-   lace=(1.-smoothstep(.012,.096,surf))*(.41+.62*grain);
-   float froth=texture2D(lattice,q*.271+chop*.037+vec2(t*.017,0.)).g;
-   lace+=.46*froth*(1.-smoothstep(.02,.42,surf))*smoothstep(-.1,.09,wash);
-   lace+=.57*smoothstep(.52,.78,chop+.27*grain)*(1.-smoothstep(.0,.48,surf));
+   // A thin leading lip, perforated froth behind it and broken streaks
+   // left on the sand when the sheet of water drains back down the slope.
+   float lip=wash+.13*(n(q*8.)-.5);
+   vec2 drift=vec2(wave.y+.08*chop+.05*ripples,.027*sin(2.*t+q.y));
+   vec3 cells=texture2D(lattice,(q+drift)*vec2(.38,.59)).rgb;
+   float bubbles=texture2D(lattice,(q-drift*.31)*.85).g;
+   float holes=smoothstep(.26,.79,cells.b+.43*chop);
+   float rimFoam=1.-smoothstep(.018,.083+.023*storm,abs(lip));
+   float sheet=smoothstep(-.026,.073,lip)*(1.-smoothstep(.11,.55+.23*storm,lip));
+   lace=rimFoam*(.58+.39*grain);
+   lace+=sheet*(.17+.68*cells.g+.46*bubbles+.53*holes)*(.51+.49*chop);
+   lace+=film*(.08+.51*cells.g+.25*bubbles)*smoothstep(.36,.7,ripples);
+   float crest=wave.z*smoothstep(.31,.87,shore)*(1.-smoothstep(1.4,3.42,shore));
+   lace+=crest*(.07+.57*smoothstep(.39,.77,chop+.23*cells.g)+.19*bubbles)*(.72+.6*storm);
+   lace*=.91+.15*storm;
   }
   float age=t-foam;
   float pulse=0.;
@@ -195,7 +242,9 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
   }
   pulse*=smoothstep(-.21,.17,edge);
   float bio=(.042+1.18*light+glitter*6.)*exp(-abs(edge)*.36)+.52*exp(-abs(edge)*1.8);
-  c=mix(c,vec3(1.),clamp(lace+pulse,0.,1.)*(1.-night*.85));
+  vec3 froth=vec3(1.);
+  if(bay>.5)froth=mix(vec3(.93,1.,1.),vec3(1.,.77,.61),dusk)*(1.-.39*cloud-.61*shadeCloud)*(1.-.46*shade);
+  c=mix(c,froth,clamp(lace+pulse,0.,1.)*(1.-night*.85));
   c+=vec3(.005,.68,1.)*(.94*lace+bio+.23*glitter+2.*pulse)*night*smoothstep(-.38,.24,edge);
   if(bay<.5){
   vec2 hull=mat2(.645,.764,-.764,.645)*(q-vec2(1.45,-6.25));
@@ -553,7 +602,7 @@ export function createSea({renderer,env,common,sky,group,batch,paint,shineMap,V,
   uniforms.bay.value=Number(bay)
   classic.visible=!bay;resort.visible=bay
   dome.material=bay?tropical:sky.material
-  if(bay)updateBay()
+  if(bay){weather.update(t,wet);updateBay()}
   mode.value=+(i===14);storm.value=wet
   for(let j=0;j<lamps.length;j++){
    const l=lamps[j],src=lights[j]

@@ -1,3 +1,4 @@
+import {bendFronds,shadeGrove,cloudProjection} from './surf.js'
 import * as T from 'three'
 import {random,timber} from './detail.js'
 
@@ -9,7 +10,7 @@ export const bayProfile=`
   return p.x-(.91-.011*u*u+.15*sin(.67*p.y));
  }
 `
-export function makeBay({parent,batch,paint,env,C,common}){
+export function makeBay({parent,batch,paint,env,C,common,weather}){
  const rnd=random(7139)
  const sand=(x,z)=>Math.min(1.08,(.91-.011*(z+10)**2+.15*sin(.67*z)-x)*.123)
  const b=batch(parent),{box,orb,line,add}=b
@@ -238,7 +239,9 @@ export function makeBay({parent,batch,paint,env,C,common}){
   const g=new T.BufferGeometry()
   for(const [name,key,size] of [['position','pts',3],['uv','uv',2],['color','rgb',3]])g.setAttribute(name,new T.Float32BufferAttribute(mesh[key],size))
   g.setIndex(mesh.faces);g.computeVertexNormals()
-  parent.add(new T.Mesh(g,material))
+  const object=new T.Mesh(g,material)
+  parent.add(object)
+  return object
  }
  const bark=paint(512,1024,(ctx,w,h)=>{
   ctx.fillStyle='#bba793';ctx.fillRect(0,0,w,h)
@@ -257,6 +260,7 @@ export function makeBay({parent,batch,paint,env,C,common}){
   }
  })
  bark.anisotropy=4
+ const anchors=[]
  const palmRand=random(389)
  function palm(x,z,h,slope,close){
   const y=sand(x,z)-.16,az=palmRand()*turn
@@ -285,6 +289,7 @@ export function makeBay({parent,batch,paint,env,C,common}){
      const v=k/F*2-1,w=v*wide
      const X=L+Math.abs(w)*(.17+.41*u),Z=w+.15*roll*u*u*h
      const Y=height*u+bend*sin(PI*u)+w*roll-Math.abs(w)*(.39+.34*u+.44*Math.abs(v))
+     anchors.push(...p,a)
      gridVertex(crown,[p[0]+cos(a)*X-sin(a)*Z,p[1]+Y,p[2]+sin(a)*X+cos(a)*Z],u,(j%4+.5+.49*v)/4,col,i,k,F)
     }
    }
@@ -302,7 +307,9 @@ export function makeBay({parent,batch,paint,env,C,common}){
     outgoingLight+=diffuseColor.rgb*vec3(.78,.71,.23)*(.14+.75*transmission)*(1.-twilight)*(1.-overcast);
     #include <opaque_fragment>`)
  }
- finish(crown,leafMat)
+ const canopyMesh=finish(crown,leafMat)
+ canopyMesh.geometry.setAttribute('rootPhase',new T.Float32BufferAttribute(anchors,4))
+ bendFronds(canopyMesh,weather)
  // Low wind-swept shrubs soften the line between the grove and the sand.
  for(let j=0;j<74;j++){
   const z=4.1-rnd()*24,x=z> -3?-6.33+.32*cos(z):z< -10?-4.28+.33*sin(z):-8.69
@@ -363,11 +370,13 @@ export function makeBay({parent,batch,paint,env,C,common}){
   orb(i%2?0xe0be93:0xfff8ee,x,y+.005,z,r,.012,r*.68)
  }
  b.done()
- karst({parent,env,common})
+ const materials=shadeGrove(parent,weather)
+ karst({parent,env:{...env,...weather},common})
  return ()=>{
   const night=env.night.value,dusk=env.dusk.value
   lamp.color.setScalar(.66+.73*dusk+1.85*night)
-  glass.emissiveIntensity=.008+.44*dusk+.97*night
+  const pane=materials.get(glass)||glass
+  pane.emissiveIntensity=.008+.44*dusk+.97*night
   inside.intensity=night*4.3+dusk*1.3
  }
 }
@@ -413,7 +422,7 @@ function karst({parent,env,common}){
  const geometry=new T.BufferGeometry()
  geometry.setAttribute('position',new T.Float32BufferAttribute(v,3));geometry.setAttribute('elev',new T.Float32BufferAttribute(cover,1))
  geometry.setIndex(ix);geometry.computeVertexNormals()
- const fragmentShader=common+`varying vec3 p,N;varying float h;
+ const fragmentShader=common+cloudProjection+`varying vec3 p,N;varying float h;
    uniform vec3 sun,rim,midC;uniform float night,dusk,cloud;
    void main(){
     vec2 q=vec2(p.x+.52*p.z,p.y-.17*p.z);
@@ -439,6 +448,7 @@ function karst({parent,env,common}){
     float light=max(0.,dot(normal,dir));
     color*=.28+.79*light+.19*leaf;
     color*=.28+.72*smoothstep(.0,.68,p.y);
+    color*=1.-penumbra(p)*vec3(.91,.81,.67);
     float d=distance(cameraPosition,p);
     vec3 haze=mix(midC,rim,.25);
     float extinction=.00113+.000023*d+.012*cloud;

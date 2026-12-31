@@ -74,8 +74,8 @@ export function oceanMirror(grid,header,body,uniforms){
    void main(){
     p=vec3(position.x,0.,-position.y);
     float shore=shoreDist(p.xz);
-    float swell=waves(p.xz);
-    p.y=max(min(-shore*.123,1.08),swell*(1.-.57*bay));
+    float swell=bay>.5?breaker(p.xz,shore,time,storm).x:waves(p.xz);
+    p.y=max(min(-shore*.123,1.08),swell);
     reflection=textureMatrix*vec4(position,1.);
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
    }`,
